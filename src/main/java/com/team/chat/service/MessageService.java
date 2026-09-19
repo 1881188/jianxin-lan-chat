@@ -18,7 +18,11 @@ public final class MessageService {
         this.messageRepository = Objects.requireNonNull(messageRepository, "messageRepository");
     }
 
-    /** The caller must replace the client-supplied sender with ClientSession.username first. */
+    /**
+     * Persists a newly accepted private message as pending. The caller must replace the
+     * client-supplied sender with ClientSession.username first, then mark it delivered only
+     * after the recipient socket write succeeds.
+     */
     public void savePrivate(PrivateMessage message) throws DatabaseOperationException {
         Objects.requireNonNull(message, "message");
         requireContent(message.getContent());
@@ -30,7 +34,7 @@ public final class MessageService {
                 message.getType().name(),
                 message.getContent(),
                 message.getTimestamp(),
-                "DELIVERED".equals(message.getDeliveryStatus())));
+                false));
     }
 
     public void saveGroup(GroupMessage message) throws DatabaseOperationException {
