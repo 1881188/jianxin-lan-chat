@@ -1,3 +1,5 @@
+> **当前联调分支进度**：已接入 B 的 SQLite/UserService 与 C 的真实客户端，注册登录、重复登录和在线列表可用。`mvn clean verify` 共 91 项测试通过。私聊尚未接入，之前各阶段的说明保留为历史记录；以 [注册登录联调说明](docs/auth-integration.md) 为准。
+
 # Java 局域网聊天系统
 
 基于 JDK 17、Maven、Swing、Socket / ServerSocket / UDP 和 SQLite JDBC 的课程设计项目。

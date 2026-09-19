@@ -9,7 +9,7 @@ import com.team.chat.server.session.SessionManager;
 import java.io.IOException;
 import java.net.InetAddress;
 
-/** Starts transport only; member B's authentication/persistence services are not wired yet. */
+/** Starts the production server with SQLite-backed registration and authentication. */
 public final class ServerMain {
     private ServerMain() { }
 
@@ -18,21 +18,18 @@ public final class ServerMain {
         InetAddress address = args.length > 0 ? InetAddress.getByName(args[0]) : null;
         int tcpPort = args.length > 1 ? Integer.parseInt(args[1]) : ProtocolConstants.TCP_PORT;
         int udpPort = args.length > 2 ? Integer.parseInt(args[2]) : ProtocolConstants.UDP_PORT;
-        var router = new MessageRouter();
-        router.register(MessageType.HEARTBEAT, SystemMessage.class, (session, message) -> {
-            try { session.send(new SystemMessage(MessageType.HEARTBEAT, ProtocolConstants.SERVER_SENDER)); }
-            catch (IOException failure) { throw new NetworkException("Heartbeat response failed", failure); }
-        });
-        router.register(MessageType.LOGOUT, SystemMessage.class, (session, message) -> session.close());
-        try (var server = new ChatServer(address, tcpPort, udpPort, 32, 5_000, router, new SessionManager())) {
+        var database = new com.team.chat.database.DatabaseManager();
+        try (var server = ServerApplication.create(database, address, tcpPort, udpPort)) {
+            System.out.println("SQLite initialized: " + database.databasePath());
+            System.out.println("SQLite foreign_keys=ON (configured on every connection)");
             Thread hook = new Thread(server::close, "chat-shutdown");
             Runtime.getRuntime().addShutdownHook(hook);
             try {
                 server.start();
                 System.out.println("TCP listening on " + (address == null ? "0.0.0.0" : address.getHostAddress()) + ":" + server.tcpPort());
                 System.out.println("UDP discovery listening on port " + server.udpPort());
-                System.out.println("Handlers ready: HEARTBEAT, LOGOUT. Press Ctrl+C to stop.");
-                System.out.println("Transport only: authentication, database and chat handlers are not implemented yet.");
+                System.out.println("Handlers ready: REGISTER, LOGIN, HEARTBEAT, LOGOUT. Press Ctrl+C to stop.");
+                System.out.println("Registration and login are ready. Private chat is not wired yet.");
                 server.awaitShutdown();
             } finally {
                 try { Runtime.getRuntime().removeShutdownHook(hook); }

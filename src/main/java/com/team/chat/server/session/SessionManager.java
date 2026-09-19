@@ -2,6 +2,7 @@ package com.team.chat.server.session;
 
 import com.team.chat.common.exception.DuplicateLoginException;
 import com.team.chat.common.model.OnlineUsersMessage;
+import com.team.chat.common.model.ResultMessage;
 import com.team.chat.common.model.UserSummary;
 import com.team.chat.server.network.ClientSession;
 import java.io.IOException;
@@ -16,6 +17,7 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class SessionManager {
     private record Entry(UserSummary user, ClientSession session) { }
     private final ConcurrentHashMap<String, Entry> sessions = new ConcurrentHashMap<>();
+    private final java.util.HashSet<String> pendingLogins = new java.util.HashSet<>();
     private final Object membershipLock = new Object();
     private final Object broadcastLock = new Object();
 
@@ -31,6 +33,7 @@ public final class SessionManager {
         if (user.username().isBlank()) throw new IllegalArgumentException("username is blank");
         synchronized (membershipLock) {
             if (session.isClosed()) throw new IllegalStateException("Cannot bind a closed session");
+            if (pendingLogins.contains(user.username())) throw new DuplicateLoginException("Username login is pending");
             Entry existing = sessions.get(user.username());
             if (existing != null && existing.session().isClosed()) {
                 sessions.remove(user.username(), existing);
@@ -43,6 +46,40 @@ public final class SessionManager {
             if (existing != null) return; // Same connection/username is an idempotent bind.
             sessions.put(user.username(), new Entry(new UserSummary(user.username(), user.nickname(), "ONLINE"), session));
             session.onClose(() -> unbind(session));
+        }
+    }
+
+    /** Reserve identity, send success outside membership lock, then make the session visible. */
+    public void bindAndSendLoginResult(UserSummary user, ClientSession session, ResultMessage result)
+            throws DuplicateLoginException, IOException {
+        Objects.requireNonNull(user);
+        Objects.requireNonNull(session);
+        Objects.requireNonNull(result);
+        if (user.username().isBlank()) throw new IllegalArgumentException("username is blank");
+        if (result.getType() != com.team.chat.common.protocol.MessageType.LOGIN_RESULT || !result.isSuccess()) {
+            throw new IllegalArgumentException("Expected successful LOGIN_RESULT");
+        }
+        synchronized (membershipLock) {
+            if (session.isClosed() || session.username().isPresent()) throw new IllegalStateException("Session not available for login");
+            Entry existing = sessions.get(user.username());
+            if (pendingLogins.contains(user.username()) || (existing != null && !existing.session().isClosed())) {
+                throw new DuplicateLoginException("Username is already online");
+            }
+            pendingLogins.add(user.username());
+        }
+        try {
+            session.bindUsername(user.username());
+            session.send(result);
+            synchronized (membershipLock) {
+                if (session.isClosed()) throw new IOException("Session closed during login");
+                sessions.put(user.username(), new Entry(new UserSummary(user.username(), user.nickname(), "ONLINE"), session));
+                session.onClose(() -> unbind(session));
+            }
+        } catch (IOException | RuntimeException failure) {
+            session.close();
+            throw failure;
+        } finally {
+            synchronized (membershipLock) { pendingLogins.remove(user.username()); }
         }
     }
 

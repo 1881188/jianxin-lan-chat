@@ -1,0 +1,36 @@
+package com.team.chat.server;
+
+import com.team.chat.common.exception.*;
+import com.team.chat.common.model.*;
+import com.team.chat.common.protocol.*;
+import com.team.chat.database.*;
+import com.team.chat.repository.jdbc.JdbcUserRepository;
+import com.team.chat.server.handler.*;
+import com.team.chat.server.network.ChatServer;
+import com.team.chat.server.session.SessionManager;
+import com.team.chat.service.*;
+import java.io.IOException;
+import java.net.InetAddress;
+
+/** Production assembly shared by ServerMain and real-client integration tests. */
+public final class ServerApplication {
+    private ServerApplication() { }
+
+    public static ChatServer create(DatabaseManager database, InetAddress address, int tcpPort, int udpPort)
+            throws DatabaseOperationException {
+        new SchemaInitializer(database).initialize();
+        var users = new UserService(new JdbcUserRepository(database), new PasswordHasher());
+        var sessions = new SessionManager();
+        var router = new MessageRouter();
+        var server = new ChatServer(address, tcpPort, udpPort, 32, 5_000, router, sessions);
+        var authentication = new LoginMessageHandler(users, sessions, server::requestOnlineUsersBroadcast);
+        router.register(MessageType.REGISTER, RegisterMessage.class, authentication::register);
+        router.register(MessageType.LOGIN, LoginMessage.class, authentication::login);
+        router.register(MessageType.HEARTBEAT, SystemMessage.class, (session, message) -> {
+            try { session.send(new SystemMessage(MessageType.HEARTBEAT, ProtocolConstants.SERVER_SENDER)); }
+            catch (IOException failure) { throw new NetworkException("Heartbeat response failed", failure); }
+        });
+        router.register(MessageType.LOGOUT, SystemMessage.class, (session, message) -> session.close());
+        return server;
+    }
+}
