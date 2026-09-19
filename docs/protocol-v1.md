@@ -55,7 +55,7 @@ PrivateMessage 提供保留原始 ID 和时间的完整构造器，便于 B 从�
 2. ClientSession 负责发送锁、flush 和对象流 reset；读取时设置反序列化过滤器、大小限制并重新校验字段。普通 Serializable 对象反序列化不会执行构造器，不能仅依赖本阶段 DTO 构造校验。
 3. 版本不匹配返回 ERROR 并断开；未登录请求与消息类/type 不匹配由路由层拒绝。
 4. 不信任客户端 sender；以会话身份为准。客户端不得访问 JDBC。
-5. UDP 请求为 UTF-8 `CHAT_DISCOVER_V1`；响应需包括服务器 IP 与 TCP 端口。响应的精确格式在 UDP 实现前由 A/C 确定，本次未宣称发现功能已实现。
+5. UDP 请求为 UTF-8 `CHAT_DISCOVER_V1`；TCP/UDP 阶段新增响应 `CHAT_SERVER_V1|服务器IP|TCP端口`，对应常量 DISCOVERY_RESPONSE_PREFIX。字段以 `|` 分隔、无换行；由接收方解析并校验端口。见 server-network.md，需 C 对接审查。
 6. 群组管理协议阶段 3 再增加；文件状态机阶段 4 完善；心跳超时规则阶段 5 完善。
 
 ## 验证边界

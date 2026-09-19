@@ -1,0 +1,247 @@
+package com.team.chat.server.network;
+
+import com.team.chat.common.exception.*;
+import com.team.chat.common.model.ChatMessage;
+import com.team.chat.common.protocol.*;
+import com.team.chat.server.handler.*;
+import com.team.chat.server.session.SessionManager;
+import java.io.IOException;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.net.ServerSocket;
+import java.net.Socket;
+import java.util.Objects;
+import java.util.Set;
+import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicInteger;
+
+/** Owns TCP accept, bounded connection workers, UDP discovery and deterministic socket teardown. */
+public final class ChatServer implements AutoCloseable {
+    private final InetAddress bindAddress;
+    private final int requestedTcpPort;
+    private final int requestedUdpPort;
+    private final int handshakeTimeoutMillis;
+    private final MessageRouter router;
+    private final SessionManager sessions;
+    private final Object lifecycleLock = new Object();
+    private final Set<Socket> sockets = ConcurrentHashMap.newKeySet();
+    private final Set<ClientSession> connections = ConcurrentHashMap.newKeySet();
+    private final ThreadPoolExecutor workers;
+    private final ThreadPoolExecutor broadcasts;
+    private final CountDownLatch stopped = new CountDownLatch(1);
+    private volatile boolean running;
+    private boolean started;
+    private boolean closed;
+    private ServerSocket listener;
+    private UdpDiscoveryServer discovery;
+    private Thread acceptThread;
+
+    public ChatServer(MessageRouter router, SessionManager sessions) {
+        this(null, ProtocolConstants.TCP_PORT, ProtocolConstants.UDP_PORT, 32, 5_000, router, sessions);
+    }
+
+    /** Port 0 is allowed for tests; actual bound ports are available after start(). */
+    public ChatServer(InetAddress bindAddress, int tcpPort, int udpPort, int maxClients,
+                      int handshakeTimeoutMillis, MessageRouter router, SessionManager sessions) {
+        if (tcpPort < 0 || tcpPort > 65535 || udpPort < 0 || udpPort > 65535
+                || maxClients < 1 || handshakeTimeoutMillis < 1) {
+            throw new IllegalArgumentException("Invalid server configuration");
+        }
+        this.bindAddress = bindAddress;
+        this.requestedTcpPort = tcpPort;
+        this.requestedUdpPort = udpPort;
+        this.handshakeTimeoutMillis = handshakeTimeoutMillis;
+        this.router = Objects.requireNonNull(router, "router");
+        this.sessions = Objects.requireNonNull(sessions, "sessions");
+        workers = new ThreadPoolExecutor(maxClients, maxClients, 0, TimeUnit.MILLISECONDS,
+                new SynchronousQueue<>(), namedThreads("chat-client-"), new ThreadPoolExecutor.AbortPolicy());
+        // Coalesce online-list requests into at most one running and one queued broadcast.
+        broadcasts = new ThreadPoolExecutor(1, 1, 0, TimeUnit.MILLISECONDS,
+                new ArrayBlockingQueue<>(1), namedThreads("chat-online-"), new ThreadPoolExecutor.DiscardPolicy());
+    }
+
+    private static ThreadFactory namedThreads(String prefix) {
+        var counter = new AtomicInteger();
+        return task -> new Thread(task, prefix + counter.incrementAndGet());
+    }
+
+    public void start() throws IOException {
+        synchronized (lifecycleLock) {
+            if (started || closed) throw new IllegalStateException("ChatServer is single-use");
+            started = true;
+            try {
+                listener = new ServerSocket();
+                listener.setReuseAddress(false);
+                listener.bind(new InetSocketAddress(bindAddress, requestedTcpPort));
+                discovery = new UdpDiscoveryServer(bindAddress, requestedUdpPort, listener.getLocalPort());
+                discovery.start();
+                running = true;
+                acceptThread = new Thread(this::acceptLoop, "chat-tcp-accept");
+                acceptThread.start();
+            } catch (IOException | RuntimeException failure) {
+                close(); // Roll back TCP as well when UDP cannot bind.
+                throw failure;
+            }
+        }
+    }
+
+    public boolean isRunning() { return running; }
+    public int connectionCount() { return sockets.size(); }
+
+    public int tcpPort() {
+        synchronized (lifecycleLock) {
+            if (!running) throw new IllegalStateException("Server is not running");
+            return listener.getLocalPort();
+        }
+    }
+
+    public int udpPort() {
+        synchronized (lifecycleLock) {
+            if (!running) throw new IllegalStateException("Server is not running");
+            return discovery.localPort();
+        }
+    }
+
+    private void acceptLoop() {
+        try {
+            while (running) {
+                Socket socket = listener.accept();
+                synchronized (lifecycleLock) {
+                    if (!running) { closeSocket(socket); break; }
+                    sockets.add(socket); // Include sockets still waiting for a stream header in shutdown.
+                }
+                try {
+                    workers.execute(() -> serve(socket));
+                } catch (RejectedExecutionException fullOrStopping) {
+                    sockets.remove(socket);
+                    closeSocket(socket);
+                }
+            }
+        } catch (IOException failure) {
+            if (running) {
+                System.getLogger(getClass().getName()).log(System.Logger.Level.ERROR,
+                        "TCP accept failed: " + failure.getClass().getSimpleName());
+                close();
+            }
+        }
+    }
+
+    private void serve(Socket socket) {
+        ClientSession session = null;
+        try {
+            session = new ClientSession(socket, handshakeTimeoutMillis);
+            synchronized (lifecycleLock) {
+                if (!running) { session.close(); return; }
+                connections.add(session);
+            }
+            while (running && !session.isClosed()) {
+                ChatMessage message = session.readMessage();
+                dispatch(session, message);
+            }
+        } catch (IOException | ProtocolException failure) {
+            // EOF, malformed objects and handshake timeout are isolated to this connection.
+        } finally {
+            boolean wasAuthenticated = session != null && session.username().isPresent();
+            if (session != null) {
+                session.close();
+                connections.remove(session);
+            }
+            closeSocket(socket);
+            sockets.remove(socket);
+            if (wasAuthenticated) requestOnlineUsersBroadcast();
+        }
+    }
+
+    private void dispatch(ClientSession session, ChatMessage message) {
+        MessageType type = message.getType();
+        if (type == MessageType.ERROR) { session.close(); return; } // Never create an ERROR reply loop.
+        if (type == MessageType.LOGIN_RESULT || type == MessageType.REGISTER_RESULT || type == MessageType.ONLINE_USERS) {
+            replyError(session, ErrorCode.INVALID_REQUEST);
+            return;
+        }
+        boolean requiresLogin = switch (type) {
+            case PRIVATE_CHAT, GROUP_CHAT, FILE_REQUEST, FILE_ACCEPT, FILE_REJECT, FILE_DATA, FILE_COMPLETE -> true;
+            default -> false;
+        };
+        if (requiresLogin && session.username().isEmpty()) {
+            replyError(session, ErrorCode.NOT_AUTHENTICATED);
+            return;
+        }
+        if ((type == MessageType.LOGIN || type == MessageType.REGISTER) && session.username().isPresent()) {
+            replyError(session, ErrorCode.INVALID_REQUEST);
+            return;
+        }
+        try {
+            router.route(session, message);
+        } catch (MessageRoutingException failure) {
+            replyError(session, failure.getCode());
+            if (failure.getCode() == ErrorCode.PROTOCOL_VERSION_MISMATCH) session.close();
+        } catch (NetworkException failure) {
+            session.close();
+        } catch (DuplicateLoginException failure) {
+            replyError(session, ErrorCode.DUPLICATE_LOGIN);
+        } catch (ProtocolException failure) {
+            replyError(session, ErrorCode.INVALID_REQUEST);
+        } catch (ChatException | RuntimeException failure) {
+            // Do not log message bodies, passwords or arbitrary exception messages.
+            System.getLogger(getClass().getName()).log(System.Logger.Level.WARNING,
+                    "Handler failed: " + failure.getClass().getSimpleName());
+            replyError(session, ErrorCode.INTERNAL_ERROR);
+        }
+    }
+
+    private void replyError(ClientSession session, ErrorCode code) {
+        String text = switch (code) {
+            case UNSUPPORTED_MESSAGE -> "This request is not implemented yet";
+            case NOT_AUTHENTICATED -> "Login is required";
+            case DUPLICATE_LOGIN -> "This user is already online";
+            case PROTOCOL_VERSION_MISMATCH -> "Unsupported protocol version";
+            case INVALID_REQUEST -> "Invalid request";
+            default -> "Request processing failed";
+        };
+        try { new ErrorMessageHandler(code, text).handle(session, null); }
+        catch (NetworkException failure) { session.close(); }
+    }
+
+    /** Handlers may request an asynchronous, coalesced list broadcast after authentication succeeds. */
+    public void requestOnlineUsersBroadcast() {
+        if (running) broadcasts.execute(sessions::broadcastOnlineUsers);
+    }
+
+    @Override public void close() {
+        synchronized (lifecycleLock) {
+            if (closed) return;
+            closed = true;
+            running = false;
+        }
+        if (listener != null) {
+            try { listener.close(); } catch (IOException ignored) { }
+        }
+        if (discovery != null) discovery.close();
+        sockets.forEach(ChatServer::closeSocket);
+        connections.forEach(ClientSession::close);
+        workers.shutdownNow();
+        broadcasts.shutdownNow();
+        stopped.countDown();
+    }
+
+    private static void closeSocket(Socket socket) {
+        try { socket.close(); } catch (IOException ignored) { }
+    }
+
+    public void awaitShutdown() throws InterruptedException { stopped.await(); }
+
+    /** Waits for real thread termination, not merely for close() to be requested. */
+    public boolean awaitTermination(long timeout, TimeUnit unit) throws InterruptedException {
+        long deadline = System.nanoTime() + unit.toNanos(timeout);
+        if (!workers.awaitTermination(Math.max(0, deadline - System.nanoTime()), TimeUnit.NANOSECONDS)) return false;
+        if (!broadcasts.awaitTermination(Math.max(0, deadline - System.nanoTime()), TimeUnit.NANOSECONDS)) return false;
+        Thread accept = acceptThread;
+        if (accept != null && accept != Thread.currentThread()) {
+            long millis = TimeUnit.NANOSECONDS.toMillis(Math.max(0, deadline - System.nanoTime()));
+            if (millis > 0) accept.join(millis);
+            if (accept.isAlive()) return false;
+        }
+        return discovery == null || discovery.awaitTermination(Math.max(0, deadline - System.nanoTime()), TimeUnit.NANOSECONDS);
+    }
+}

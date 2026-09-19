@@ -1,7 +1,7 @@
 # Java 局域网聊天系统
 
 基于 JDK 17、Maven、Swing、Socket / ServerSocket / UDP 和 SQLite JDBC 的课程设计项目。
-当前交付为**阶段 0 基础框架与公共消息协议**，可以编译、测试和运行入口自检；尚未实现实际聊天、端口监听、数据库初始化或 Swing 界面。
+当前已交付**公共消息协议、会话管理、消息路由、常驻 TCP 服务和 UDP 发现**。服务端可以启动并接受多客户端连接；尚未接入注册登录业务、聊天转发、数据库初始化或 Swing 界面。
 
 ## 环境与构建
 
@@ -17,7 +17,7 @@ mvn "-Dexec.mainClass=com.team.chat.server.ServerMain" exec:java
 mvn "-Dexec.mainClass=com.team.chat.client.ClientMain" exec:java
 ```
 
-后两个命令只输出骨架自检结果并退出，不会启动聊天服务或窗口。
+`ServerMain` 持续运行，默认监听 TCP 5050、UDP 5051，按 Ctrl+C 关闭。`ClientMain` 仍只输出骨架自检结果并退出，不会打开窗口。服务端目前支持 HEARTBEAT 回应和 LOGOUT；注册/登录返回明确的暂不支持错误，不会产生假账号。
 
 本次开发电脑已在 `.tools/` 放置独立 JDK 17 与 Maven，可直接运行：
 
@@ -38,34 +38,32 @@ IntelliJ IDEA 打开项目根目录的 `pom.xml`，选择作为 Maven 项目导�
 | 目录 | 负责人 | 当前状态 |
 | --- | --- | --- |
 | `common/protocol`、网络 DTO、网络异常 | A | 已建立协议基线 |
-| `server/network`、`server/session`、`server/handler` | A | 预留包，下一步实现 |
+| `server/network`、`server/session` | A | ChatServer、UDP 发现、ClientSession、输入校验、SessionManager 已实现 |
+| `server/handler` | A | 类型安全分派、结构化路由异常、显式错误响应 |
 | `database`、`repository`、`service`、`sql` | B | 预留目录，业务与 SQL 待 B 交付 |
-| `client/network` | C | 阶段 0 网关接口、事件接口及 EDT 回调适配器已实现 |
-| `client/ui` | C | 预留包，Mock、真实客户端与 Swing 界面在下一阶段实现 |
-| `src/test/java/com/team/chat/common` | A | 消息序列化与协议边界测试 |
+| `client/network`、`client/ui` | C | 预留包，网络客户端与 UI 待 C 交付 |
+| `src/test/java/com/team/chat/common`、`server` | A | 共 63 项协议、会话、路由及 TCP/UDP 集成测试 |
 
 数据库实体由 B 在 `common/model` 中补充，不能复制公共网络 DTO。
 数据库仅由服务端访问，客户端通过 Socket 请求服务端；运行数据库为 `data/chat.db`，接收文件为 `data/files/<username>/`，均不提交。
-
-### 成员 C 阶段 0 交接
-
-客户端调用边界、九类事件回调和 Swing 线程约定见 [客户端接口与对接说明](docs/client-contracts.md)。
-`ChatGateway` 与 `ClientEventListener` 直接使用公共消息类；`EdtClientEventListener` 将事件异步交给 EDT，并为在线列表创建只读快照。
-此阶段不包含 MockChatGateway、真实 ChatClient 或聊天窗口，ClientMain 仍为入口自检。成员 A 可审阅回调与协议映射；成员 B 无需向客户端提供 Repository 或数据库接口。
-
-在本分支执行 `mvn clean verify` 可运行公共协议及 C 的回调测试。后续联调使用的 UDP 格式和当前认证限制已记录在客户端说明中；真实服务端代码位于 A 的网络分支，不包含在本客户端接口提交中。
 
 ## 公共协议
 
 详见 [协议与构造示例](docs/protocol-v1.md)。公共协议统一版本 1、TCP 5050、UDP 5051、文件分片最大 32 KiB；消息 ID 使用 UUID，时间为 Unix 毫秒。
 
-本次补充的错误码、状态字符串及构造方式列在协议说明中，供 B/C 在首次联调前审查。文件状态机与 UDP 响应格式仍待对应阶段确定。
+本次补充的错误码、状态字符串及构造方式列在协议说明中，供 B/C 在首次联调前审查。UDP 响应新增为 `CHAT_SERVER_V1|服务器IP|TCP端口`，请求口令保持不变，详见 [服务启动与发现协议](docs/server-network.md)，请 C 在对接时确认。文件状态机仍待阶段 4 确定。
 
 ## 协作与下一步
 
 仓库通过一个空初始化提交建立 `main`、`develop` 的共同起点，基础框架由 `feat/project-scaffold` 提交 PR 到 `develop`。B/C 审查公共协议并合并后，三人从最新 `develop` 创建各自的短期功能分支。
 后续功能使用 PR 合入 `develop`，联调稳定后由 `develop` 合入 `main`；不要强推共享分支。首次 PR 合并前，B/C 可切换到 `origin/feat/project-scaffold` 查看和验证框架。
 
-下一步由 A 实现 `ClientSession`、`SessionManager`，再实现 `MessageHandler`、`MessageRouter` 和 TCP/UDP 服务。B 交付 Repository、内存实现和业务服务，C 基于 common 开发网关和界面。
+本阶段 `feat/server-sessions` 基于框架分支开发；框架 PR 尚未合入 develop 时，会话 PR 暂以 `feat/project-scaffold` 为基线，避免重复审查基础代码。框架合并后，再将会话 PR 的目标调整为 develop；不要将会话功能合回已经审查中的框架分支。
 
-第一次系统联调 M1 需要：真实服务端与两个客户端、注册登录、在线列表、私聊以及 SQLite 中实际生成的数据记录。本骨架尚未达到 M1。
+会话接口与验证说明见 [服务端连接与会话管理](docs/server-sessions.md)。路由接口见 [消息处理与路由](docs/message-router.md)。`feat/message-router` 在会话分支上开发，PR 暂以 `feat/server-sessions` 为基线；依赖 PR 合并后再调整目标到 develop。TCP/UDP 阶段在 `feat/server-network`，暂以路由分支为 PR 基线；各依赖依次合入 develop 后再调整后续 PR 目标。启动方式、限制及发现格式见 [TCP/UDP 服务说明](docs/server-network.md)。下一步由 A 接入 B 的 UserService 完成真实注册登录与在线列表；B 交付 Repository、内存实现和业务服务，C 基于 common 开发网关和界面。
+
+第一次系统联调 M1 需要：真实服务端与两个客户端、注册登录、在线列表、私聊以及 SQLite 中实际生成的数据记录。当前尚未达到 M1。
+
+## 客户端阶段 0
+
+成员 C 已提供 ChatGateway、ClientEventListener 和 EDT 回调适配器，详见 [客户端接口](docs/client-contracts.md)。
