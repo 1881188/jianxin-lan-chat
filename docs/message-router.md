@@ -35,7 +35,7 @@ public void route(ClientSession session, ChatMessage message) throws ChatExcepti
 4. 发送失败或读取失败时结束循环并清理连接。版本错误必须断开；ClientSession.readMessage 已对网络输入的版本错误尽力回复并关闭，接收循环不要再重复回复。
 5. 不自动重试失败的业务处理器，避免数据库写入或消息转发发生两次。
 
-处理器抛出的 ChatException 和 RuntimeException 原样向上传递；Router 本身不吞异常、不发送隐式响应、不关闭连接。错误策略要在服务器边界落实，本阶段尚未提供常驻接收循环。
+处理器抛出的 ChatException 和 RuntimeException 原样向上传递；Router 本身不吞异常、不发送隐式响应、不关闭连接。错误策略由服务器边界落实，后续 TCP/UDP 阶段已接入常驻接收循环，详见 server-network.md。
 
 ## 注册示例
 
@@ -50,4 +50,4 @@ router.register(MessageType.PRIVATE_CHAT, PrivateMessage.class, privateHandler);
 
 JDK 17 下 `mvn clean verify` 共 48 项测试通过，其中本阶段增加 11 项：真实 Socket 输入后的准确分派、重复注册、错误注册、未注册类型、版本/关闭状态/伪造类型拒绝、业务和运行时异常传播、并发注册竞争、不同连接同时执行、ERROR 响应与发送失败。
 
-本阶段尚未实现 ChatServer、UDP 发现、真实注册登录或聊天业务转发。
+路由阶段不包含服务器和业务处理器；后续 TCP/UDP 阶段已实现 ChatServer 与 UDP 发现，真实注册登录和聊天业务转发仍待接入。
