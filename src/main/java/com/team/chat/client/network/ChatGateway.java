@@ -1,0 +1,39 @@
+package com.team.chat.client.network;
+
+import java.nio.file.Path;
+
+/**
+ * Swing 界面访问客户端的唯一操作入口；真实客户端与 Mock 实现共用此契约。
+ * 连接、发送、文件读取及资源清理不得在 EDT 中等待 I/O。
+ * 业务结果通过 {@link ClientEventListener} 在 EDT 中异步通知。
+ */
+public interface ChatGateway extends AutoCloseable {
+    /** 使用公共 UDP 发现协议寻找服务器并建立连接。 */
+    void discoverAndConnect();
+
+    /** 使用手动指定的服务器地址连接，作为发现失败时的回退入口。 */
+    void connect(String host, int port);
+
+    /** 密码只用于请求，不得写入日志或长期保存在界面状态中。 */
+    void register(String username, String password, String nickname);
+
+    void login(String username, String password);
+
+    void sendPrivate(String receiver, String content);
+
+    void sendGroup(long groupId, String content);
+
+    void requestFile(String receiver, Path file);
+
+    void acceptFile(String transferId, Path saveTo);
+
+    void rejectFile(String transferId);
+
+    /** 发起退出；关闭窗口时还应调用继承自 AutoCloseable 的 close。 */
+    void logout();
+
+    /** 实现应避免重复注册同一个监听器。 */
+    void addListener(ClientEventListener listener);
+
+    void removeListener(ClientEventListener listener);
+}

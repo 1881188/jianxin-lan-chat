@@ -1,0 +1,87 @@
+package com.team.chat.client.network;
+
+import com.team.chat.common.model.FileMessage;
+import com.team.chat.common.model.GroupMessage;
+import com.team.chat.common.model.PrivateMessage;
+import com.team.chat.common.model.ResultMessage;
+import com.team.chat.common.model.UserSummary;
+import java.util.List;
+import java.util.Objects;
+import javax.swing.SwingUtilities;
+
+/**
+ * 将来自接收线程或 Mock 的事件异步排入 EDT，避免网络线程操作 Swing。
+ * 即使调用者已在 EDT，也排队而不内联执行，保持单一生产线程的事件顺序。
+ * 监听器注册/移除和网关生命周期由未来的网关实现负责。
+ */
+public final class EdtClientEventListener implements ClientEventListener {
+    private final ClientEventListener delegate;
+
+    public EdtClientEventListener(ClientEventListener delegate) {
+        this.delegate = Objects.requireNonNull(delegate, "delegate");
+    }
+
+    @Override
+    public void onConnectionStateChanged(ClientConnectionState state) {
+        Objects.requireNonNull(state, "state");
+        SwingUtilities.invokeLater(() -> delegate.onConnectionStateChanged(state));
+    }
+
+    @Override public void onPrivateMessageSent(PrivateMessage message) {
+        Objects.requireNonNull(message, "message");
+        SwingUtilities.invokeLater(() -> delegate.onPrivateMessageSent(message));
+    }
+
+    @Override
+    public void onRegisterResult(ResultMessage result) {
+        Objects.requireNonNull(result, "result");
+        SwingUtilities.invokeLater(() -> delegate.onRegisterResult(result));
+    }
+
+    @Override
+    public void onLoginResult(ResultMessage result) {
+        Objects.requireNonNull(result, "result");
+        SwingUtilities.invokeLater(() -> delegate.onLoginResult(result));
+    }
+
+    @Override
+    public void onPrivateMessage(PrivateMessage message) {
+        Objects.requireNonNull(message, "message");
+        SwingUtilities.invokeLater(() -> delegate.onPrivateMessage(message));
+    }
+
+    @Override
+    public void onGroupMessage(GroupMessage message) {
+        Objects.requireNonNull(message, "message");
+        SwingUtilities.invokeLater(() -> delegate.onGroupMessage(message));
+    }
+
+    @Override
+    public void onOnlineUsersChanged(List<UserSummary> users) {
+        List<UserSummary> snapshot = List.copyOf(users);
+        SwingUtilities.invokeLater(() -> delegate.onOnlineUsersChanged(snapshot));
+    }
+
+    @Override
+    public void onFileRequest(FileMessage message) {
+        Objects.requireNonNull(message, "message");
+        SwingUtilities.invokeLater(() -> delegate.onFileRequest(message));
+    }
+
+    @Override
+    public void onFileProgress(String transferId, long transferred, long total) {
+        Objects.requireNonNull(transferId, "transferId");
+        SwingUtilities.invokeLater(() -> delegate.onFileProgress(transferId, transferred, total));
+    }
+
+    @Override
+    public void onError(ResultMessage error) {
+        Objects.requireNonNull(error, "error");
+        SwingUtilities.invokeLater(() -> delegate.onError(error));
+    }
+
+    @Override
+    public void onDisconnected(Throwable cause) {
+        SwingUtilities.invokeLater(() -> delegate.onDisconnected(cause));
+    }
+}
