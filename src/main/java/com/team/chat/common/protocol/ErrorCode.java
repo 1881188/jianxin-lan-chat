@@ -1,0 +1,9 @@
+package com.team.chat.common.protocol;
+
+/** Initial result codes. Business-to-protocol mapping is agreed with member B. */
+public enum ErrorCode {
+    OK, INVALID_REQUEST, PROTOCOL_VERSION_MISMATCH, UNSUPPORTED_MESSAGE,
+    AUTHENTICATION_FAILED, DUPLICATE_USERNAME, DUPLICATE_LOGIN,
+    NOT_AUTHENTICATED, USER_OFFLINE, GROUP_PERMISSION_DENIED,
+    FILE_TRANSFER_FAILED, DATABASE_ERROR, INTERNAL_ERROR
+}

@@ -1,0 +1,12 @@
+package com.team.chat.common.protocol;
+
+public final class ProtocolConstants {
+    public static final int PROTOCOL_VERSION = 1;
+    public static final int TCP_PORT = 5050;
+    public static final int UDP_PORT = 5051;
+    public static final int FILE_CHUNK_SIZE = 32 * 1024;
+    public static final String DISCOVERY_REQUEST = "CHAT_DISCOVER_V1";
+    public static final String SERVER_SENDER = "SERVER";
+
+    private ProtocolConstants() { }
+}

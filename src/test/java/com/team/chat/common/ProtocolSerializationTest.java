@@ -1,0 +1,143 @@
+package com.team.chat.common;
+
+import com.team.chat.common.model.*;
+import com.team.chat.common.protocol.*;
+import java.io.*;
+import java.util.*;
+import java.util.stream.Stream;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
+import static org.junit.jupiter.api.Assertions.*;
+
+class ProtocolSerializationTest {
+    static Stream<ChatMessage> messages() {
+        var messages = new ArrayList<ChatMessage>(List.of(
+                new RegisterMessage("alice", "test-only", "小明"),
+                new LoginMessage("alice", "test-only"),
+                new ResultMessage(MessageType.REGISTER_RESULT, true, ErrorCode.OK, "注册成功"),
+                new ResultMessage(MessageType.LOGIN_RESULT, false, ErrorCode.AUTHENTICATION_FAILED, "登录失败"),
+                new ResultMessage(MessageType.ERROR, false, ErrorCode.INVALID_REQUEST, "请求错误"),
+                new OnlineUsersMessage(List.of(new UserSummary("alice", "小明", "ONLINE"))),
+                new PrivateMessage("alice", "bob", "你好，Bob 👋"),
+                new GroupMessage("alice", 1L, "群聊测试"),
+                new SystemMessage(MessageType.HEARTBEAT, "alice"),
+                new SystemMessage(MessageType.LOGOUT, "alice")));
+        for (var type : List.of(MessageType.FILE_REQUEST, MessageType.FILE_ACCEPT, MessageType.FILE_REJECT,
+                MessageType.FILE_DATA, MessageType.FILE_COMPLETE)) {
+            byte[] data = type == MessageType.FILE_DATA ? new byte[ProtocolConstants.FILE_CHUNK_SIZE] : new byte[0];
+            if (data.length > 0) { data[0] = 1; data[data.length - 1] = 127; }
+            messages.add(new FileMessage(type, "alice", "bob", UUID.randomUUID().toString(),
+                    "测试.txt", 32768, "a".repeat(64), 0, data));
+        }
+        return messages.stream();
+    }
+
+    private static ChatMessage roundTrip(ChatMessage original) throws Exception {
+        var bytes = new ByteArrayOutputStream();
+        try (var out = new ObjectOutputStream(bytes)) { out.writeObject(original); }
+        try (var in = new ObjectInputStream(new ByteArrayInputStream(bytes.toByteArray()))) {
+            return (ChatMessage) in.readObject();
+        }
+    }
+
+    @ParameterizedTest
+    @MethodSource("messages")
+    void preservesEnvelopeAndPayload(ChatMessage original) throws Exception {
+        ChatMessage copy = roundTrip(original);
+        assertNotSame(original, copy);
+        assertEquals(original.getClass(), copy.getClass());
+        assertEquals(original.getMessageId(), copy.getMessageId());
+        assertEquals(original.getType(), copy.getType());
+        assertEquals(original.getSender(), copy.getSender());
+        assertEquals(original.getTimestamp(), copy.getTimestamp());
+        assertEquals(1, copy.getProtocolVersion());
+        UUID.fromString(copy.getMessageId());
+        if (original instanceof RegisterMessage a) {
+            var b = (RegisterMessage) copy;
+            assertEquals(a.getUsername(), b.getUsername());
+            assertEquals(a.getPassword(), b.getPassword());
+            assertEquals(a.getNickname(), b.getNickname());
+        } else if (original instanceof LoginMessage a) {
+            var b = (LoginMessage) copy;
+            assertEquals(a.getUsername(), b.getUsername());
+            assertEquals(a.getPassword(), b.getPassword());
+        } else if (original instanceof ResultMessage a) {
+            var b = (ResultMessage) copy;
+            assertEquals(a.isSuccess(), b.isSuccess());
+            assertEquals(a.getCode(), b.getCode());
+            assertEquals(a.getMessage(), b.getMessage());
+        } else if (original instanceof OnlineUsersMessage a) {
+            assertEquals(a.getUsers(), ((OnlineUsersMessage) copy).getUsers());
+        } else if (original instanceof PrivateMessage a) {
+            var b = (PrivateMessage) copy;
+            assertEquals(a.getReceiver(), b.getReceiver());
+            assertEquals(a.getContent(), b.getContent());
+            assertEquals(a.getDeliveryStatus(), b.getDeliveryStatus());
+        } else if (original instanceof GroupMessage a) {
+            var b = (GroupMessage) copy;
+            assertEquals(a.getGroupId(), b.getGroupId());
+            assertEquals(a.getContent(), b.getContent());
+        } else if (original instanceof FileMessage a) {
+            var b = (FileMessage) copy;
+            assertEquals(a.getReceiver(), b.getReceiver());
+            assertEquals(a.getTransferId(), b.getTransferId());
+            assertEquals(a.getFileName(), b.getFileName());
+            assertEquals(a.getFileSize(), b.getFileSize());
+            assertEquals(a.getFileHash(), b.getFileHash());
+            assertEquals(a.getChunkIndex(), b.getChunkIndex());
+            assertArrayEquals(a.getData(), b.getData());
+        }
+    }
+
+    @Test
+    void fixturesCoverEveryV1MessageType() {
+        var actual = EnumSet.noneOf(MessageType.class);
+        messages().forEach(message -> actual.add(message.getType()));
+        assertEquals(EnumSet.allOf(MessageType.class), actual);
+    }
+
+    @Test
+    void senderReplacementPreservesMessageIdentity() throws Exception {
+        var input = new PrivateMessage("spoofed", "bob", "hello");
+        var authenticated = (PrivateMessage) roundTrip(input.withSender("alice"));
+        assertEquals("alice", authenticated.getSender());
+        assertEquals("spoofed", input.getSender());
+        assertEquals(input.getMessageId(), authenticated.getMessageId());
+        assertEquals(input.getTimestamp(), authenticated.getTimestamp());
+        assertEquals(input.getReceiver(), authenticated.getReceiver());
+        assertEquals(input.getContent(), authenticated.getContent());
+        assertEquals(input.getDeliveryStatus(), authenticated.getDeliveryStatus());
+    }
+
+    @Test
+    void onlineListCannotBeChangedByCaller() throws Exception {
+        var users = new ArrayList<>(List.of(new UserSummary("alice", "Alice", "ONLINE")));
+        var message = new OnlineUsersMessage(users);
+        users.clear();
+        var copy = (OnlineUsersMessage) roundTrip(message);
+        assertEquals(1, copy.getUsers().size());
+        assertThrows(UnsupportedOperationException.class, () -> copy.getUsers().clear());
+    }
+
+    @Test
+    void fileDataIsDefensivelyCopiedAndSizeBounded() {
+        byte[] bytes = {1, 2, 3};
+        var message = new FileMessage(MessageType.FILE_DATA, "alice", "bob", UUID.randomUUID().toString(),
+                "test.txt", 3, "", 0, bytes);
+        bytes[0] = 99;
+        message.getData()[1] = 99;
+        assertArrayEquals(new byte[]{1, 2, 3}, message.getData());
+        assertThrows(IllegalArgumentException.class, () -> new FileMessage(MessageType.FILE_DATA,
+                "alice", "bob", UUID.randomUUID().toString(), "test.txt", 32769, "", 0, new byte[32769]));
+    }
+
+    @Test
+    void rejectsMismatchedMessageKindsAndResultCodes() {
+        assertThrows(IllegalArgumentException.class, () -> new SystemMessage(MessageType.ERROR, "SERVER"));
+        assertThrows(IllegalArgumentException.class, () -> new ResultMessage(MessageType.PRIVATE_CHAT, true, ErrorCode.OK, ""));
+        assertThrows(IllegalArgumentException.class, () -> new ResultMessage(MessageType.ERROR, true, ErrorCode.OK, ""));
+        assertThrows(IllegalArgumentException.class, () -> new ResultMessage(MessageType.LOGIN_RESULT, false, ErrorCode.OK, ""));
+        assertThrows(IllegalArgumentException.class, () -> new ResultMessage(MessageType.LOGIN_RESULT, true, ErrorCode.INTERNAL_ERROR, ""));
+    }
+}
