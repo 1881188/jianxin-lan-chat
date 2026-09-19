@@ -1,7 +1,7 @@
 # Java 局域网聊天系统
 
 基于 JDK 17、Maven、Swing、Socket / ServerSocket / UDP 和 SQLite JDBC 的课程设计项目。
-当前已交付**基础框架、公共消息协议和服务端连接/在线会话管理**。可以编译、测试和运行入口自检；会话层通过真实本机 Socket 验证，尚未接入完整 ChatServer、登录业务、数据库初始化或 Swing 界面。
+当前已交付**基础框架、公共消息协议、服务端连接/在线会话管理及消息路由**。可以编译、测试和运行入口自检；会话层通过真实本机 Socket 验证，尚未接入完整 ChatServer、登录业务、数据库初始化或 Swing 界面。
 
 ## 环境与构建
 
@@ -39,10 +39,10 @@ IntelliJ IDEA 打开项目根目录的 `pom.xml`，选择作为 Maven 项目导�
 | --- | --- | --- |
 | `common/protocol`、网络 DTO、网络异常 | A | 已建立协议基线 |
 | `server/network`、`server/session` | A | ClientSession、输入协议校验、SessionManager 已实现 |
-| `server/handler` | A | 预留包，下一步实现路由 |
+| `server/handler` | A | 类型安全分派、结构化路由异常、显式错误响应 |
 | `database`、`repository`、`service`、`sql` | B | 预留目录，业务与 SQL 待 B 交付 |
 | `client/network`、`client/ui` | C | 预留包，网络客户端与 UI 待 C 交付 |
-| `src/test/java/com/team/chat/common`、`server` | A | 共 37 项协议、Socket 和会话测试 |
+| `src/test/java/com/team/chat/common`、`server` | A | 共 48 项协议、Socket、会话及路由测试 |
 
 数据库实体由 B 在 `common/model` 中补充，不能复制公共网络 DTO。
 数据库仅由服务端访问，客户端通过 Socket 请求服务端；运行数据库为 `data/chat.db`，接收文件为 `data/files/<username>/`，均不提交。
@@ -60,6 +60,6 @@ IntelliJ IDEA 打开项目根目录的 `pom.xml`，选择作为 Maven 项目导�
 
 本阶段 `feat/server-sessions` 基于框架分支开发；框架 PR 尚未合入 develop 时，会话 PR 暂以 `feat/project-scaffold` 为基线，避免重复审查基础代码。框架合并后，再将会话 PR 的目标调整为 develop；不要将会话功能合回已经审查中的框架分支。
 
-会话接口与验证说明见 [服务端连接与会话管理](docs/server-sessions.md)。下一步由 A 实现 `MessageHandler`、`MessageRouter` 和 TCP/UDP 服务。B 交付 Repository、内存实现和业务服务，C 基于 common 开发网关和界面。
+会话接口与验证说明见 [服务端连接与会话管理](docs/server-sessions.md)。路由接口见 [消息处理与路由](docs/message-router.md)。`feat/message-router` 在会话分支上开发，PR 暂以 `feat/server-sessions` 为基线；依赖 PR 合并后再调整目标到 develop。下一步由 A 实现完整 `ChatServer` 和 TCP/UDP 服务。B 交付 Repository、内存实现和业务服务，C 基于 common 开发网关和界面。
 
 第一次系统联调 M1 需要：真实服务端与两个客户端、注册登录、在线列表、私聊以及 SQLite 中实际生成的数据记录。本骨架尚未达到 M1。
