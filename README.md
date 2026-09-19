@@ -40,11 +40,20 @@ IntelliJ IDEA 打开项目根目录的 `pom.xml`，选择作为 Maven 项目导�
 | `common/protocol`、网络 DTO、网络异常 | A | 已建立协议基线 |
 | `server/network`、`server/session`、`server/handler` | A | 预留包，下一步实现 |
 | `database`、`repository`、`service`、`sql` | B | 预留目录，业务与 SQL 待 B 交付 |
-| `client/network`、`client/ui` | C | 预留包，网络客户端与 UI 待 C 交付 |
+| `client/network` | C | 阶段 0 网关接口、事件接口及 EDT 回调适配器已实现 |
+| `client/ui` | C | 预留包，Mock、真实客户端与 Swing 界面在下一阶段实现 |
 | `src/test/java/com/team/chat/common` | A | 消息序列化与协议边界测试 |
 
 数据库实体由 B 在 `common/model` 中补充，不能复制公共网络 DTO。
 数据库仅由服务端访问，客户端通过 Socket 请求服务端；运行数据库为 `data/chat.db`，接收文件为 `data/files/<username>/`，均不提交。
+
+### 成员 C 阶段 0 交接
+
+客户端调用边界、九类事件回调和 Swing 线程约定见 [客户端接口与对接说明](docs/client-contracts.md)。
+`ChatGateway` 与 `ClientEventListener` 直接使用公共消息类；`EdtClientEventListener` 将事件异步交给 EDT，并为在线列表创建只读快照。
+此阶段不包含 MockChatGateway、真实 ChatClient 或聊天窗口，ClientMain 仍为入口自检。成员 A 可审阅回调与协议映射；成员 B 无需向客户端提供 Repository 或数据库接口。
+
+在本分支执行 `mvn clean verify` 可运行公共协议及 C 的回调测试。后续联调使用的 UDP 格式和当前认证限制已记录在客户端说明中；真实服务端代码位于 A 的网络分支，不包含在本客户端接口提交中。
 
 ## 公共协议
 

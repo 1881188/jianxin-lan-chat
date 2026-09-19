@@ -1,0 +1,36 @@
+package com.team.chat.client.network;
+
+import com.team.chat.common.model.FileMessage;
+import com.team.chat.common.model.GroupMessage;
+import com.team.chat.common.model.PrivateMessage;
+import com.team.chat.common.model.ResultMessage;
+import com.team.chat.common.model.UserSummary;
+import java.util.List;
+
+/**
+ * 真实网关与 Mock 的统一回调；通知 UI 前必须切换到 Swing EDT。
+ * 回调应快速返回，不执行网络或文件 I/O。
+ * 注册、登录和 ERROR 均使用 A 提供的 ResultMessage。
+ */
+public interface ClientEventListener {
+    void onRegisterResult(ResultMessage result);
+
+    void onLoginResult(ResultMessage result);
+
+    void onPrivateMessage(PrivateMessage message);
+
+    void onGroupMessage(GroupMessage message);
+
+    /** users 为本次事件的稳定只读快照。 */
+    void onOnlineUsersChanged(List<UserSummary> users);
+
+    void onFileRequest(FileMessage message);
+
+    /** 进度单位为字节；最终成功与校验语义留待文件协议确定。 */
+    void onFileProgress(String transferId, long transferred, long total);
+
+    void onError(ResultMessage error);
+
+    /** 主动正常断开时 cause 可为 null；界面不得直接展示异常堆栈。 */
+    void onDisconnected(Throwable cause);
+}
