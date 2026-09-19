@@ -22,6 +22,17 @@ public final class EdtClientEventListener implements ClientEventListener {
     }
 
     @Override
+    public void onConnectionStateChanged(ClientConnectionState state) {
+        Objects.requireNonNull(state, "state");
+        SwingUtilities.invokeLater(() -> delegate.onConnectionStateChanged(state));
+    }
+
+    @Override public void onPrivateMessageSent(PrivateMessage message) {
+        Objects.requireNonNull(message, "message");
+        SwingUtilities.invokeLater(() -> delegate.onPrivateMessageSent(message));
+    }
+
+    @Override
     public void onRegisterResult(ResultMessage result) {
         Objects.requireNonNull(result, "result");
         SwingUtilities.invokeLater(() -> delegate.onRegisterResult(result));

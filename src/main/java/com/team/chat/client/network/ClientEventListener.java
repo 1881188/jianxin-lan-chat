@@ -13,6 +13,12 @@ import java.util.List;
  * 注册、登录和 ERROR 均使用 A 提供的 ResultMessage。
  */
 public interface ClientEventListener {
+    /** Local connection events, not new wire messages; default preserves stage 0 consumers. */
+    default void onConnectionStateChanged(ClientConnectionState state) { }
+
+    /** Local send completion: bytes written, not a server delivery acknowledgement. */
+    default void onPrivateMessageSent(PrivateMessage message) { }
+
     void onRegisterResult(ResultMessage result);
 
     void onLoginResult(ResultMessage result);

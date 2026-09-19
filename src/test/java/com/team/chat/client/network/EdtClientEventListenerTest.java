@@ -13,6 +13,27 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class EdtClientEventListenerTest {
+    @org.junit.jupiter.api.Test
+    void localStateAndSendNotificationsAlsoUseEdt() throws Exception {
+        var events = new java.util.concurrent.LinkedBlockingQueue<Object>();
+        var callbackThreads = new java.util.concurrent.LinkedBlockingQueue<Boolean>();
+        ClientEventListener delegate = new ClientEventListener() {
+            public void onConnectionStateChanged(ClientConnectionState s) { events.add(s); callbackThreads.add(SwingUtilities.isEventDispatchThread()); }
+            public void onPrivateMessageSent(PrivateMessage m) { events.add(m); callbackThreads.add(SwingUtilities.isEventDispatchThread()); }
+            public void onRegisterResult(ResultMessage m) {} public void onLoginResult(ResultMessage m) {}
+            public void onPrivateMessage(PrivateMessage m) {} public void onGroupMessage(GroupMessage m) {}
+            public void onOnlineUsersChanged(List<UserSummary> u) {} public void onFileRequest(FileMessage m) {}
+            public void onFileProgress(String id,long n,long total) {} public void onError(ResultMessage m) {}
+            public void onDisconnected(Throwable t) {}
+        };
+        var wrapper = new EdtClientEventListener(delegate);
+        var message = new PrivateMessage("alice", "bob", "hello");
+        wrapper.onConnectionStateChanged(ClientConnectionState.CONNECTED);
+        wrapper.onPrivateMessageSent(message);
+        flushEdt();
+        assertEquals(List.of(ClientConnectionState.CONNECTED, message), new ArrayList<>(events));
+        assertEquals(List.of(true, true), new ArrayList<>(callbackThreads));
+    }
     private record Event(String name, Object payload, boolean onEdt) {}
     private record Progress(String transferId, long transferred, long total) {}
 

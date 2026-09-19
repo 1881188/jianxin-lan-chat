@@ -1,0 +1,192 @@
+package com.team.chat.client.network;
+
+import com.team.chat.common.model.*;
+import com.team.chat.common.protocol.*;
+import java.io.*;
+import java.net.*;
+import java.nio.charset.StandardCharsets;
+import java.util.*;
+import java.util.concurrent.*;
+
+/** One background writer and one reader per connection. Never performs network I/O on EDT. */
+public final class ChatClient extends AbstractChatGateway {
+    private final ExecutorService writer = Executors.newSingleThreadExecutor(r -> new Thread(r, "chat-client-writer"));
+    private final ScheduledExecutorService deadlines = Executors.newSingleThreadScheduledExecutor(r -> new Thread(r, "chat-client-timeouts"));
+    private final int timeoutMillis;
+    private final int discoveryPort;
+    private final Object guard = new Object();
+    private long generation;
+    private Socket socket;
+    private DatagramSocket discovery;
+    private ObjectOutputStream output;
+    private String pendingLogin;
+    private boolean pendingAuth;
+    private long authSerial;
+
+    public ChatClient() { this(3000, ProtocolConstants.UDP_PORT); }
+    public ChatClient(int timeoutMillis, int discoveryPort) {
+        if (timeoutMillis < 1 || discoveryPort < 1 || discoveryPort > 65535) throw new IllegalArgumentException();
+        this.timeoutMillis = timeoutMillis;
+        this.discoveryPort = discoveryPort;
+    }
+    private void enqueue(Runnable work) {
+        if (closed) return;
+        try { writer.execute(work); } catch (RejectedExecutionException ignored) { /* Closing. */ }
+    }
+    public void connect(String host, int port) {
+        if (blank(host) || port < 1 || port > 65535) { error(ErrorCode.INVALID_REQUEST, "请输入有效服务器地址和端口"); return; }
+        long epoch = begin(ClientConnectionState.CONNECTING);
+        if (epoch >= 0) enqueue(() -> open(host.strip(), port, epoch));
+    }
+    private long begin(ClientConnectionState next) {
+        synchronized (guard) {
+            if (closed || state != ClientConnectionState.DISCONNECTED) return -1;
+            long epoch = ++generation;
+            transition(next);
+            return epoch;
+        }
+    }
+    public void discoverAndConnect() {
+        long epoch = begin(ClientConnectionState.DISCOVERING);
+        if (epoch < 0) return;
+        enqueue(() -> {
+            try (var udp = new DatagramSocket()) {
+                synchronized (guard) { if (!current(epoch)) return; discovery = udp; }
+                udp.setBroadcast(true);
+                var targets = new LinkedHashSet<InetAddress>();
+                targets.add(InetAddress.getByName("127.0.0.1"));
+                targets.add(InetAddress.getByName("255.255.255.255"));
+                for (var ni : Collections.list(NetworkInterface.getNetworkInterfaces())) {
+                    if (ni.isUp()) for (var address : ni.getInterfaceAddresses())
+                        if (address.getBroadcast() != null) targets.add(address.getBroadcast());
+                }
+                byte[] bytes = ProtocolConstants.DISCOVERY_REQUEST.getBytes(StandardCharsets.UTF_8);
+                for (var address : targets) {
+                    try { udp.send(new DatagramPacket(bytes, bytes.length, address, discoveryPort)); }
+                    catch (IOException ignored) { /* Other interfaces may still work. */ }
+                }
+                long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMillis);
+                while (current(epoch)) {
+                    long remaining = TimeUnit.NANOSECONDS.toMillis(deadline - System.nanoTime());
+                    if (remaining <= 0) throw new SocketTimeoutException("未发现服务器，请检查服务端或手动连接");
+                    udp.setSoTimeout((int) Math.max(1, remaining));
+                    var reply = new DatagramPacket(new byte[1024], 1024);
+                    udp.receive(reply);
+                    DiscoveryResponse endpoint;
+                    try { endpoint = DiscoveryResponse.parse(new String(reply.getData(), reply.getOffset(), reply.getLength(), StandardCharsets.UTF_8)); }
+                    catch (IllegalArgumentException badReply) { continue; }
+                    synchronized (guard) { if (!current(epoch)) return; transition(ClientConnectionState.CONNECTING); }
+                    open(endpoint.address().getHostAddress(), endpoint.port(), epoch);
+                    return;
+                }
+            } catch (IOException failure) { disconnect(epoch, failure); }
+            finally { synchronized (guard) { if (generation == epoch) discovery = null; } }
+        });
+    }
+    private boolean current(long epoch) { synchronized (guard) { return !closed && generation == epoch; } }
+    private void open(String host, int port, long epoch) {
+        Socket candidate = new Socket();
+        try {
+            synchronized (guard) { if (!current(epoch)) { candidate.close(); return; } socket = candidate; }
+            candidate.connect(new InetSocketAddress(host, port), timeoutMillis);
+            candidate.setSoTimeout(timeoutMillis);
+            ObjectOutputStream out = new ObjectOutputStream(candidate.getOutputStream());
+            out.flush();
+            ObjectInputStream in = new ObjectInputStream(candidate.getInputStream());
+            in.setObjectInputFilter(IncomingMessages::filter);
+            candidate.setSoTimeout(0);
+            synchronized (guard) {
+                if (!current(epoch)) { candidate.close(); return; }
+                output = out;
+                transition(ClientConnectionState.CONNECTED);
+            }
+            new Thread(() -> receive(in, epoch), "chat-client-reader-" + epoch).start();
+        } catch (IOException | RuntimeException failure) { disconnect(epoch, failure); }
+    }
+    private void receive(ObjectInputStream in, long epoch) {
+        try {
+            while (current(epoch)) {
+                ChatMessage message = IncomingMessages.validate(in.readObject());
+                synchronized (guard) {
+                    if (!current(epoch)) return;
+                    switch (message.getType()) {
+                        case REGISTER_RESULT -> { pendingAuth = false; emit(l -> l.onRegisterResult((ResultMessage) message)); }
+                        case LOGIN_RESULT -> {
+                            var result = (ResultMessage) message;
+                            if (pendingLogin == null) throw new IOException("未请求的登录结果");
+                            if (result.isSuccess()) { username = pendingLogin; transition(ClientConnectionState.AUTHENTICATED); }
+                            pendingLogin = null; pendingAuth = false;
+                            emit(l -> l.onLoginResult(result));
+                        }
+                        case ERROR -> { pendingAuth = false; pendingLogin = null; emit(l -> l.onError((ResultMessage) message)); }
+                        case ONLINE_USERS -> { var users = List.copyOf(((OnlineUsersMessage) message).getUsers()); emit(l -> l.onOnlineUsersChanged(users)); }
+                        case PRIVATE_CHAT -> emit(l -> l.onPrivateMessage((PrivateMessage) message));
+                        case GROUP_CHAT -> emit(l -> l.onGroupMessage((GroupMessage) message));
+                        case FILE_REQUEST -> emit(l -> l.onFileRequest((FileMessage) message));
+                        case LOGOUT -> { disconnect(epoch, null); return; }
+                        case HEARTBEAT -> { /* Control response, not a chat or successful login. */ }
+                        default -> error(ErrorCode.UNSUPPORTED_MESSAGE, "收到尚未开放的文件事件");
+                    }
+                }
+            }
+        } catch (IOException | ClassNotFoundException | RuntimeException failure) { disconnect(epoch, failure); }
+    }
+    public void register(String user, String password, String nickname) { authenticate(user, password, nickname, false); }
+    public void login(String user, String password) { authenticate(user, password, null, true); }
+    private void authenticate(String user, String password, String nickname, boolean login) {
+        if (blank(user) || blank(password) || (!login && blank(nickname))) { error(ErrorCode.INVALID_REQUEST, "请填写完整的账号信息"); return; }
+        enqueue(() -> {
+            long epoch;
+            synchronized (guard) {
+                if (state != ClientConnectionState.CONNECTED) { error(ErrorCode.INVALID_REQUEST, "请先连接服务器"); return; }
+                if (pendingAuth) return;
+                pendingAuth = true; pendingLogin = login ? user : null; epoch = generation;
+                long request = ++authSerial;
+                deadlines.schedule(() -> {
+                    synchronized (guard) {
+                        if (current(epoch) && pendingAuth && authSerial == request)
+                            disconnect(epoch, new SocketTimeoutException("登录或注册响应超时"));
+                    }
+                }, 15, TimeUnit.SECONDS);
+            }
+            sendNow(login ? new LoginMessage(user, password) : new RegisterMessage(user, password, nickname), epoch);
+        });
+    }
+    public void sendPrivate(String receiver, String content) {
+        if (blank(receiver) || blank(content) || content.length() > 4000) { error(ErrorCode.INVALID_REQUEST, "消息需为 1–4000 个字符"); return; }
+        enqueue(() -> {
+            if (state != ClientConnectionState.AUTHENTICATED) { error(ErrorCode.NOT_AUTHENTICATED, "请先登录"); return; }
+            var message = new PrivateMessage(username, receiver, content);
+            if (sendNow(message, generation)) emit(l -> l.onPrivateMessageSent(message));
+        });
+    }
+    private boolean sendNow(ChatMessage message, long epoch) {
+        ObjectOutputStream stream;
+        synchronized (guard) { if (!current(epoch)) return false; stream = output; }
+        try { if (stream == null) throw new IOException("未连接"); stream.writeObject(message); stream.reset(); stream.flush(); return true; }
+        catch (IOException failure) { disconnect(epoch, failure); return false; }
+    }
+    public void logout() {
+        enqueue(() -> {
+            long epoch = generation;
+            if (output != null) sendNow(new SystemMessage(MessageType.LOGOUT, username == null ? "guest" : username), epoch);
+            disconnect(epoch, null);
+        });
+    }
+    private void disconnect(long epoch, Throwable cause) {
+        synchronized (guard) {
+            if (generation != epoch) return;
+            generation++;
+            try { if (socket != null) socket.close(); } catch (IOException ignored) { }
+            if (discovery != null) discovery.close();
+            socket = null; discovery = null; output = null; username = null; pendingLogin = null; pendingAuth = false;
+            transition(ClientConnectionState.DISCONNECTED);
+            emit(l -> l.onDisconnected(cause));
+        }
+    }
+    public void close() {
+        synchronized (guard) { if (closed) return; closed = true; disconnect(generation, null); }
+        writer.shutdownNow();
+        deadlines.shutdownNow();
+    }
+}

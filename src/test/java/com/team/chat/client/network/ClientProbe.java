@@ -1,0 +1,33 @@
+package com.team.chat.client.network;
+
+import com.team.chat.common.model.*;
+import java.util.*;
+import java.util.concurrent.*;
+import javax.swing.SwingUtilities;
+import static org.junit.jupiter.api.Assertions.*;
+
+final class ClientProbe implements ClientEventListener {
+    record Event(String type, Object value, boolean edt) {}
+    final BlockingQueue<Event> events = new LinkedBlockingQueue<>();
+    private void add(String type,Object value){events.add(new Event(type,value,SwingUtilities.isEventDispatchThread()));}
+    Event await(String type) throws InterruptedException {
+        long deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(8);
+        while(System.nanoTime()<deadline){Event e=events.poll(Math.max(1,deadline-System.nanoTime()),TimeUnit.NANOSECONDS);if(e==null)break;assertTrue(e.edt());if(e.type().equals(type))return e;}
+        fail("Missing event: "+type);return null;
+    }
+    void awaitState(ClientConnectionState target) throws InterruptedException {
+        for(int i=0;i<8;i++)if(await("state").value()==target)return;
+        fail("Missing state "+target);
+    }
+    public void onConnectionStateChanged(ClientConnectionState s){add("state",s);}
+    public void onPrivateMessageSent(PrivateMessage m){add("sent",m);}
+    public void onRegisterResult(ResultMessage m){add("register",m);}
+    public void onLoginResult(ResultMessage m){add("login",m);}
+    public void onPrivateMessage(PrivateMessage m){add("private",m);}
+    public void onGroupMessage(GroupMessage m){add("group",m);}
+    public void onOnlineUsersChanged(List<UserSummary> u){add("users",u);}
+    public void onFileRequest(FileMessage m){add("file",m);}
+    public void onFileProgress(String id,long n,long total){add("progress",n);}
+    public void onError(ResultMessage m){add("error",m);}
+    public void onDisconnected(Throwable t){add("disconnected",t);}
+}

@@ -1,0 +1,48 @@
+package com.team.chat.client.network;
+
+import com.team.chat.common.model.*;
+import com.team.chat.common.protocol.*;
+import java.io.*;
+import java.util.*;
+
+final class IncomingMessages {
+    private static final Set<Class<?>> ALLOWED = Set.of(ChatMessage.class, ResultMessage.class,
+            OnlineUsersMessage.class, PrivateMessage.class, GroupMessage.class, FileMessage.class,
+            SystemMessage.class, UserSummary.class, MessageType.class, ErrorCode.class,
+            String.class, Enum.class, ArrayList.class, Object[].class, byte[].class);
+    static ObjectInputFilter.Status filter(ObjectInputFilter.FilterInfo i) {
+        if (i.depth() > 16 || i.arrayLength() > ProtocolConstants.FILE_CHUNK_SIZE)
+            return ObjectInputFilter.Status.REJECTED;
+        return i.serialClass() == null ? ObjectInputFilter.Status.UNDECIDED
+                : ALLOWED.contains(i.serialClass()) ? ObjectInputFilter.Status.ALLOWED : ObjectInputFilter.Status.REJECTED;
+    }
+    static ChatMessage validate(Object value) throws IOException {
+        try {
+            if (!(value instanceof ChatMessage m)) throw new IllegalArgumentException();
+            UUID.fromString(m.getMessageId());
+            Objects.requireNonNull(m.getSender());
+            if (m.getProtocolVersion() != ProtocolConstants.PROTOCOL_VERSION) throw new IllegalArgumentException();
+            boolean valid = switch (m.getType()) {
+                case REGISTER_RESULT, LOGIN_RESULT, ERROR -> m instanceof ResultMessage r
+                        && r.getCode() != null && r.getMessage() != null
+                        && r.isSuccess() == (r.getCode() == ErrorCode.OK)
+                        && (m.getType() != MessageType.ERROR || !r.isSuccess());
+                case ONLINE_USERS -> m instanceof OnlineUsersMessage u && u.getUsers().stream().allMatch(x -> x != null
+                        && x.username() != null && x.nickname() != null && x.status() != null);
+                case PRIVATE_CHAT -> m instanceof PrivateMessage p && p.getContent() != null && p.getReceiver() != null
+                        && Set.of("PENDING", "DELIVERED", "FAILED").contains(p.getDeliveryStatus());
+                case GROUP_CHAT -> m instanceof GroupMessage g && g.getGroupId() > 0 && g.getContent() != null;
+                case FILE_REQUEST, FILE_ACCEPT, FILE_REJECT, FILE_DATA, FILE_COMPLETE -> {
+                    if (!(m instanceof FileMessage f)) yield false;
+                    UUID.fromString(f.getTransferId());
+                    yield f.getReceiver() != null && f.getFileName() != null && f.getFileHash() != null
+                            && f.getFileSize() >= 0 && f.getChunkIndex() >= 0 && f.getData().length <= ProtocolConstants.FILE_CHUNK_SIZE;
+                }
+                case HEARTBEAT, LOGOUT -> m instanceof SystemMessage;
+                default -> false;
+            };
+            if (!valid) throw new IllegalArgumentException();
+            return m;
+        } catch (RuntimeException e) { throw new IOException("服务器消息格式或协议版本不兼容", e); }
+    }
+}
