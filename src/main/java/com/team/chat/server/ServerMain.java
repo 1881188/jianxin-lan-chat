@@ -28,8 +28,8 @@ public final class ServerMain {
                 server.start();
                 System.out.println("TCP listening on " + (address == null ? "0.0.0.0" : address.getHostAddress()) + ":" + server.tcpPort());
                 System.out.println("UDP discovery listening on port " + server.udpPort());
-                System.out.println("Handlers ready: REGISTER, LOGIN, HEARTBEAT, LOGOUT. Press Ctrl+C to stop.");
-                System.out.println("Registration and login are ready. Private chat is not wired yet.");
+                System.out.println("Handlers ready: REGISTER, LOGIN, PRIVATE_CHAT, HEARTBEAT, LOGOUT. Press Ctrl+C to stop.");
+                System.out.println("Registration, login and persistent private chat are ready.");
                 server.awaitShutdown();
             } finally {
                 try { Runtime.getRuntime().removeShutdownHook(hook); }

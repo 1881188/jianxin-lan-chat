@@ -1,3 +1,5 @@
+> 后续更新：正式私聊已接入，当前共 96 项测试通过；以下是注册登录阶段记录。最新私聊操作见 private-chat-integration.md。
+
 # 正式注册登录联调
 
 分支 feat/server-stage1-integration 汇集 A 网络层、B 的 bd8f569 业务契约及 C 的 863063e 客户端，尚未合入 develop。

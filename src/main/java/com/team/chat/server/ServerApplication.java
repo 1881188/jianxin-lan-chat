@@ -5,6 +5,7 @@ import com.team.chat.common.model.*;
 import com.team.chat.common.protocol.*;
 import com.team.chat.database.*;
 import com.team.chat.repository.jdbc.JdbcUserRepository;
+import com.team.chat.repository.jdbc.JdbcMessageRepository;
 import com.team.chat.server.handler.*;
 import com.team.chat.server.network.ChatServer;
 import com.team.chat.server.session.SessionManager;
@@ -26,6 +27,8 @@ public final class ServerApplication {
         var authentication = new LoginMessageHandler(users, sessions, server::requestOnlineUsersBroadcast);
         router.register(MessageType.REGISTER, RegisterMessage.class, authentication::register);
         router.register(MessageType.LOGIN, LoginMessage.class, authentication::login);
+        router.register(MessageType.PRIVATE_CHAT, PrivateMessage.class,
+                new PrivateMessageHandler(sessions, new MessageService(new JdbcMessageRepository(database))));
         router.register(MessageType.HEARTBEAT, SystemMessage.class, (session, message) -> {
             try { session.send(new SystemMessage(MessageType.HEARTBEAT, ProtocolConstants.SERVER_SENDER)); }
             catch (IOException failure) { throw new NetworkException("Heartbeat response failed", failure); }

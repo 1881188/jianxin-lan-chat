@@ -1,4 +1,4 @@
-> **当前联调分支进度**：已接入 B 的 SQLite/UserService 与 C 的真实客户端，注册登录、重复登录和在线列表可用。`mvn clean verify` 共 91 项测试通过。私聊尚未接入，之前各阶段的说明保留为历史记录；以 [注册登录联调说明](docs/auth-integration.md) 为准。
+> **当前联调进度**：真实注册登录、在线列表和 SQLite 私聊已接通，共 96 项测试通过。用户已手动验证注册登录；私聊界面及跨电脑验收待完成。详见 [私聊联调说明](docs/private-chat-integration.md)。
 
 # Java 局域网聊天系统
 
