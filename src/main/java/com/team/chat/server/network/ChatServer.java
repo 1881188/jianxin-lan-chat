@@ -2,6 +2,8 @@ package com.team.chat.server.network;
 
 import com.team.chat.common.exception.*;
 import com.team.chat.common.model.ChatMessage;
+import com.team.chat.common.model.HistoryRequestMessage;
+import com.team.chat.common.model.HistoryResultMessage;
 import com.team.chat.common.protocol.*;
 import com.team.chat.server.handler.*;
 import com.team.chat.server.session.SessionManager;
@@ -155,39 +157,49 @@ public final class ChatServer implements AutoCloseable {
     private void dispatch(ClientSession session, ChatMessage message) {
         MessageType type = message.getType();
         if (type == MessageType.ERROR) { session.close(); return; } // Never create an ERROR reply loop.
-        if (type == MessageType.LOGIN_RESULT || type == MessageType.REGISTER_RESULT || type == MessageType.ONLINE_USERS) {
-            replyError(session, ErrorCode.INVALID_REQUEST);
+        if (type == MessageType.LOGIN_RESULT || type == MessageType.REGISTER_RESULT || type == MessageType.ONLINE_USERS || type == MessageType.HISTORY_RESULT) {
+            replyRequestError(session, message, ErrorCode.INVALID_REQUEST);
             return;
         }
         boolean requiresLogin = switch (type) {
-            case PRIVATE_CHAT, GROUP_CHAT, FILE_REQUEST, FILE_ACCEPT, FILE_REJECT, FILE_DATA, FILE_COMPLETE -> true;
+            case HISTORY_REQUEST, PRIVATE_CHAT, GROUP_CHAT, FILE_REQUEST, FILE_ACCEPT, FILE_REJECT, FILE_DATA, FILE_COMPLETE -> true;
             default -> false;
         };
         if (requiresLogin && session.username().isEmpty()) {
-            replyError(session, ErrorCode.NOT_AUTHENTICATED);
+            replyRequestError(session, message, ErrorCode.NOT_AUTHENTICATED);
             return;
         }
         if ((type == MessageType.LOGIN || type == MessageType.REGISTER) && session.username().isPresent()) {
-            replyError(session, ErrorCode.INVALID_REQUEST);
+            replyRequestError(session, message, ErrorCode.INVALID_REQUEST);
             return;
         }
         try {
             router.route(session, message);
         } catch (MessageRoutingException failure) {
-            replyError(session, failure.getCode());
+            replyRequestError(session, message, failure.getCode());
             if (failure.getCode() == ErrorCode.PROTOCOL_VERSION_MISMATCH) session.close();
         } catch (NetworkException failure) {
             session.close();
         } catch (DuplicateLoginException failure) {
-            replyError(session, ErrorCode.DUPLICATE_LOGIN);
+            replyRequestError(session, message, ErrorCode.DUPLICATE_LOGIN);
         } catch (ProtocolException failure) {
-            replyError(session, ErrorCode.INVALID_REQUEST);
+            replyRequestError(session, message, ErrorCode.INVALID_REQUEST);
         } catch (ChatException | RuntimeException failure) {
             // Do not log message bodies, passwords or arbitrary exception messages.
             System.getLogger(getClass().getName()).log(System.Logger.Level.WARNING,
                     "Handler failed: " + failure.getClass().getSimpleName());
-            replyError(session, ErrorCode.INTERNAL_ERROR);
+            replyRequestError(session, message, ErrorCode.INTERNAL_ERROR);
         }
+    }
+
+    private void replyRequestError(ClientSession session, ChatMessage request, ErrorCode code) {
+        if (request instanceof HistoryRequestMessage h) {
+            try {
+                session.send(new HistoryResultMessage(h.getMessageId(), h.getConversationType(),
+                        h.getPeerUsername(), h.getGroupId(), code, "History request failed: " + code.name(),
+                        java.util.List.of(), false, null));
+            } catch (IOException | RuntimeException failure) { session.close(); }
+        } else { replyError(session, code); }
     }
 
     private void replyError(ClientSession session, ErrorCode code) {

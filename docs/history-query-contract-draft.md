@@ -1,5 +1,7 @@
 # 历史消息查询：三人接口草案
 
+> 公共协议已落实，精确类型与方法以 [历史协议交付](history-protocol.md) 为准；以下保留范围和分工讨论。
+
 状态：代码盘点后的实现建议，尚未新增公共协议或得到 B/C 接口确认。基线为 codex/group-chat-integration。群聊核心人工验证结果见 group-chat-integration.md。
 
 ## 现有代码

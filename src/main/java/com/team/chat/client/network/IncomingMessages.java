@@ -8,6 +8,7 @@ import java.util.*;
 final class IncomingMessages {
     private static final Set<Class<?>> ALLOWED = Set.of(ChatMessage.class, ResultMessage.class,
             OnlineUsersMessage.class, PrivateMessage.class, GroupMessage.class, FileMessage.class,
+            HistoryResultMessage.class, HistoryEntry.class, HistoryCursor.class,
             SystemMessage.class, UserSummary.class, MessageType.class, ErrorCode.class,
             String.class, Enum.class, ArrayList.class, Object[].class, byte[].class);
     static ObjectInputFilter.Status filter(ObjectInputFilter.FilterInfo i) {
@@ -27,6 +28,10 @@ final class IncomingMessages {
                         && r.getCode() != null && r.getMessage() != null
                         && r.isSuccess() == (r.getCode() == ErrorCode.OK)
                         && (m.getType() != MessageType.ERROR || !r.isSuccess());
+                case HISTORY_RESULT -> {
+                    if (!(m instanceof HistoryResultMessage h)) yield false;
+                    h.validateFields(); yield true;
+                }
                 case ONLINE_USERS -> m instanceof OnlineUsersMessage u && u.getUsers().stream().allMatch(x -> x != null
                         && x.username() != null && x.nickname() != null && x.status() != null);
                 case PRIVATE_CHAT -> m instanceof PrivateMessage p && p.getContent() != null && p.getReceiver() != null
