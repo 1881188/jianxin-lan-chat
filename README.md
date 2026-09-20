@@ -1,5 +1,7 @@
 # Java 局域网聊天系统
 
+> 此功能分支新增 [A 的群聊处理器与测试](docs/group-chat-server.md)，生产入口仍为阶段 1；完整群聊待 B/C 接入。
+
 基于 JDK 17、Maven、Swing、TCP / UDP 和 SQLite JDBC 的课程设计项目。
 
 **当前联调分支：`feat/server-stage1-integration`。** 正式服务器已接入注册、登录、在线列表和持久化私聊。2026-09-20 两台 Windows 电脑在同一手机热点下完成阶段 1 核心多机验收，详见 [验收记录与下一步](docs/stage1-acceptance.md)。此结论不代表群聊、历史消息界面和文件传输已完成，也不代表代码已合入 main/develop。
@@ -34,7 +36,7 @@ Eclipse：File → Import → Maven → Existing Maven Projects，选择含 pom.
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts/maven.ps1
 ```
 
-脚本可使用 .tools/ 或已配置的 JAVA_HOME / PATH，结束后恢复环境变量。.tools/、运行数据库和接收文件不提交 Git，队友需自行准备工具。上次代码验证在 JDK 17 下 clean verify 共 96 项通过；此次文档更新未重跑代码测试。
+脚本可使用 .tools/ 或已配置的 JAVA_HOME / PATH，结束后恢复环境变量。.tools/、运行数据库和接收文件不提交 Git，队友需自行准备工具。本功能分支在 JDK 17 下 clean verify 共 103 项通过（含新增群聊测试 7 项）；群聊界面与多机人工验收尚待 B/C 接入。
 
 ## 分工与当前范围
 
