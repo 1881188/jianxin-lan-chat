@@ -43,6 +43,7 @@ public final class ChatWindow extends JFrame implements ClientEventListener {
     private ChatGateway gateway;
     private GroupChatWindow groupWindow;
     private HistoryWindow historyWindow;
+    private FileTransferWindow fileWindow;
     private ClientConnectionState connectionState = ClientConnectionState.DISCONNECTED;
     private String currentUser, selected;
     private Runnable afterConnect;
@@ -126,7 +127,9 @@ public final class ChatWindow extends JFrame implements ClientEventListener {
             historyWindow=new HistoryWindow(this,gateway,currentUser,MessageType.PRIVATE_CHAT,peer.strip(),0,demo);
             historyWindow.showHistory();
         });
-        headerActions.add(historyButton);headerActions.add(groupButton);headerActions.add(info);top.add(headerActions,BorderLayout.EAST);
+        JButton fileButton=button("文件传输",false);
+        fileButton.addActionListener(e->{if(fileWindow!=null)fileWindow.dispose();fileWindow=new FileTransferWindow(this);fileWindow.setVisible(true);});
+        headerActions.add(historyButton);headerActions.add(groupButton);headerActions.add(fileButton);headerActions.add(info);top.add(headerActions,BorderLayout.EAST);
         messages.setBorder(new EmptyBorder(26,30,20,30)); chat.add(messageScroll);
         JPanel bottom=panel(new BorderLayout(0,10),SURFACE); bottom.setBorder(new EmptyBorder(16,26,18,26));
         bottom.add(notice,BorderLayout.NORTH);
@@ -148,6 +151,7 @@ public final class ChatWindow extends JFrame implements ClientEventListener {
         if (!demo) {account.setText("");password.setText("");} else {account.setText("visitor");password.setText("demo");}
     }
     private void releaseGateway() {
+        if(fileWindow!=null){fileWindow.dispose();fileWindow=null;}
         if(historyWindow!=null){historyWindow.dispose();historyWindow=null;}
         if(groupWindow!=null){groupWindow.dispose();groupWindow=null;}
         if(gateway!=null){gateway.removeListener(this);try{gateway.logout();gateway.close();}catch(Exception ignored){} gateway=null;}
