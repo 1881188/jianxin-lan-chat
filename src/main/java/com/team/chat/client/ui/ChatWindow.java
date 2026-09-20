@@ -42,6 +42,7 @@ public final class ChatWindow extends JFrame implements ClientEventListener {
     private List<UserSummary> online = List.of();
     private ChatGateway gateway;
     private GroupChatWindow groupWindow;
+    private HistoryWindow historyWindow;
     private ClientConnectionState connectionState = ClientConnectionState.DISCONNECTED;
     private String currentUser, selected;
     private Runnable afterConnect;
@@ -112,11 +113,20 @@ public final class ChatWindow extends JFrame implements ClientEventListener {
         JPanel chat=panel(new BorderLayout(),BACKGROUND);
         JPanel top=panel(new BorderLayout(),SURFACE); top.setBorder(new EmptyBorder(24,30,20,30));
         JPanel heading=vertical(SURFACE); heading.add(conversationTitle); gap(heading,6); heading.add(conversationSubtitle); top.add(heading);
-        JButton info=button("使用说明",false); info.addActionListener(e->JOptionPane.showMessageDialog(this,"演示模式：模拟账号与消息，不连接服务器。\n真实连接：需先启动 A 的服务端。\n右上方可打开群聊空间；真实群聊待服务端接入。\n文件传输尚未开放。\nEnter 发送，Shift+Enter 换行。\n真实模式的已提交不代表对端已收到。","关于紫笺",JOptionPane.INFORMATION_MESSAGE)); top.add(info,BorderLayout.EAST); chat.add(top,BorderLayout.NORTH);
+        JButton info=button("使用说明",false); info.addActionListener(e->JOptionPane.showMessageDialog(this,"演示模式：模拟账号与消息，不连接服务器。\n真实连接：需使用支持历史协议的整合版服务器。\n私聊或群聊中点击查看历史，可继续加载更早记录。\n历史记录不代表已读，文件传输尚未开放。\nEnter 发送，Shift+Enter 换行。\n真实模式的已提交不代表对端已收到。","关于紫笺",JOptionPane.INFORMATION_MESSAGE)); top.add(info,BorderLayout.EAST); chat.add(top,BorderLayout.NORTH);
         JPanel headerActions=panel(new FlowLayout(FlowLayout.RIGHT,8,0),SURFACE);
         JButton groupButton=button("群聊空间",false);
         groupButton.addActionListener(e->{if(groupWindow!=null){groupWindow.setVisible(true);groupWindow.toFront();}});
-        headerActions.add(groupButton);headerActions.add(info);top.add(headerActions,BorderLayout.EAST);
+        JButton historyButton=button("查看历史",false);
+        historyButton.addActionListener(e->{
+            if(connectionState!=ClientConnectionState.AUTHENTICATED){tell("请先重新登录",true);return;}
+            String peer=JOptionPane.showInputDialog(this,"联系人账号（也可查询离线联系人）",selected==null?"":selected);
+            if(peer==null||peer.isBlank())return;
+            if(historyWindow!=null)historyWindow.dispose();
+            historyWindow=new HistoryWindow(this,gateway,currentUser,MessageType.PRIVATE_CHAT,peer.strip(),0,demo);
+            historyWindow.showHistory();
+        });
+        headerActions.add(historyButton);headerActions.add(groupButton);headerActions.add(info);top.add(headerActions,BorderLayout.EAST);
         messages.setBorder(new EmptyBorder(26,30,20,30)); chat.add(messageScroll);
         JPanel bottom=panel(new BorderLayout(0,10),SURFACE); bottom.setBorder(new EmptyBorder(16,26,18,26));
         bottom.add(notice,BorderLayout.NORTH);
@@ -138,6 +148,7 @@ public final class ChatWindow extends JFrame implements ClientEventListener {
         if (!demo) {account.setText("");password.setText("");} else {account.setText("visitor");password.setText("demo");}
     }
     private void releaseGateway() {
+        if(historyWindow!=null){historyWindow.dispose();historyWindow=null;}
         if(groupWindow!=null){groupWindow.dispose();groupWindow=null;}
         if(gateway!=null){gateway.removeListener(this);try{gateway.logout();gateway.close();}catch(Exception ignored){} gateway=null;}
     }

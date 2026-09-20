@@ -13,6 +13,8 @@ import java.util.List;
  * 注册、登录和 ERROR 均使用 A 提供的 ResultMessage。
  */
 public interface ClientEventListener {
+    /** Independent, correlated history page on EDT; never a realtime chat event. */
+    default void onHistoryResult(com.team.chat.common.model.HistoryResultMessage result) { }
     /** Local connection events, not new wire messages; default preserves stage 0 consumers. */
     default void onConnectionStateChanged(ClientConnectionState state) { }
 
