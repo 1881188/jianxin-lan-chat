@@ -75,6 +75,17 @@ class ChatServerTest {
         }
     }
 
+    @Test void fileStatusCannotBeForgedAndAbortRequiresLogin() throws Exception {
+        var server = start(controlRouter(), new SessionManager(), 4);
+        try (var peer = new Peer(server.tcpPort())) {
+            peer.send(new FileStatusMessage(UUID.randomUUID().toString(), "alice", "bob",
+                    FileTransferStatus.COMPLETED, ErrorCode.OK, "saved"));
+            assertEquals(ErrorCode.INVALID_REQUEST, ((ResultMessage) peer.read()).getCode());
+            peer.send(new FileAbortMessage("alice", UUID.randomUUID().toString(), "cancelled"));
+            assertEquals(ErrorCode.NOT_AUTHENTICATED, ((ResultMessage) peer.read()).getCode());
+        } finally { stop(server); }
+    }
+
     @Test void discoveryReturnsConnectableAddressAndTwoClientsCanCommunicate() throws Exception {
         var server = start(controlRouter(), new SessionManager(), 4);
         try {

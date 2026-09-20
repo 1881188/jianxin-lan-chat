@@ -66,3 +66,24 @@ requestFile 需要让 UI 尽早取得 transferId；建议由请求入口返回 I
 ## 当前其他待办
 
 历史查询跨电脑验收未完成；动态群管理、离线消息投递、心跳清理策略、最终整合到 develop/main、打包与课程报告仍需按原任务要求逐项核对，不能因固定群和历史可用就算整套系统完成。
+
+
+## 2026-09-20 公共协议首批实现（codex/file-transfer-protocol）
+
+本节更新上文的“拟新增”说明：已提供 FileTransferStatus、FileStatusMessage、FileAbortMessage、FileMessage 完整构造与 withSender，以及 FileTransferPolicy.validate(FileMessage)。旧构造保留。新增类型已加入序列化白名单、类型映射和认证方向检查。
+
+调用方式：
+
+```java
+FileMessage trusted = incoming.withSender(sessionUsername);
+FileTransferPolicy.validate(trusted);
+FileAbortMessage abort = new FileAbortMessage(username, transferId, "用户取消");
+FileStatusMessage result = new FileStatusMessage(transferId, originalSender, receiver,
+        FileTransferStatus.COMPLETED, ErrorCode.OK, "接收方已确认保存");
+```
+
+FILE_STATUS 仅允许服务端发送；originalSender/receiver 始终为最初发起方/接收方。FAILED 必须配非 OK 错误码，其余状态（包括正常拒绝 REJECTED）配 OK。message 最长 256 字符，取消 reason 为 1～256 字符。FILE_ABORT 需要登录，后续处理器还必须核对参与者和绑定会话。
+
+静态策略限制文件 10 MiB、基本文件名 255 字符、小写 SHA-256，以及 DATA 长度/索引与 COMPLETE 分片总数。策略必须在处理器替换真实 sender 后调用；当前仍保留旧 FileMessage 的传输层基本检查，尚未启用严格业务校验。超时/并发常量只是供后续实现使用，目前不代表已执行资源管控。
+
+B 可使用状态枚举名称存储状态，继续完成创建事务、条件状态更新和启动失败清理。C 可使用这些 DTO 准备收发和 UI；ChatClient 的 FILE_STATUS 回调分发、FILE_ABORT 发送入口和实际磁盘处理仍待 C 接入。A 后续完成状态机、流式校验、限流超时及正式接线。当前生产服务器尚未注册文件处理器，不能进行真实文件收发验收。双方静态检查不能替代累计字节、顺序、元数据一致性、实际 SHA-256 和落盘安全校验。

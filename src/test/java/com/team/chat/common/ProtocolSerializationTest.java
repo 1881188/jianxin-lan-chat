@@ -30,6 +30,9 @@ class ProtocolSerializationTest {
             messages.add(new FileMessage(type, "alice", "bob", UUID.randomUUID().toString(),
                     "测试.txt", 32768, "a".repeat(64), 0, data));
         }
+        messages.add(new FileAbortMessage("alice", UUID.randomUUID().toString(), "cancelled"));
+        messages.add(new FileStatusMessage(UUID.randomUUID().toString(), "alice", "bob",
+                FileTransferStatus.COMPLETED, ErrorCode.OK, "saved"));
         var history = new HistoryRequestMessage("alice", MessageType.PRIVATE_CHAT, "bob", 0, 30, null);
         messages.add(history);
         messages.add(new HistoryResultMessage(history.getMessageId(), MessageType.PRIVATE_CHAT, "bob", 0,

@@ -13,6 +13,7 @@ final class SessionProtocol {
     private static final Set<Class<?>> ALLOWED = Set.of(
             ChatMessage.class, RegisterMessage.class, LoginMessage.class, ResultMessage.class,
             OnlineUsersMessage.class, PrivateMessage.class, GroupMessage.class, FileMessage.class,
+            FileStatusMessage.class, FileAbortMessage.class, FileTransferStatus.class,
             HistoryRequestMessage.class, HistoryResultMessage.class, HistoryEntry.class, HistoryCursor.class,
             SystemMessage.class, UserSummary.class, MessageType.class, ErrorCode.class,
             String.class, Enum.class, ArrayList.class, Object[].class, byte[].class);
@@ -37,6 +38,8 @@ final class SessionProtocol {
             Class<?> expected = switch (message.getType()) {
                 case HISTORY_REQUEST -> HistoryRequestMessage.class;
                 case HISTORY_RESULT -> HistoryResultMessage.class;
+                case FILE_STATUS -> FileStatusMessage.class;
+                case FILE_ABORT -> FileAbortMessage.class;
                 case REGISTER -> RegisterMessage.class;
                 case LOGIN -> LoginMessage.class;
                 case REGISTER_RESULT, LOGIN_RESULT, ERROR -> ResultMessage.class;
@@ -47,7 +50,9 @@ final class SessionProtocol {
                 case HEARTBEAT, LOGOUT -> SystemMessage.class;
             };
             require(message.getClass() == expected, "Message class/type mismatch");
-            if (message instanceof HistoryRequestMessage h) { h.validateFields();
+            if (message instanceof FileStatusMessage f) { f.validateFields();
+            } else if (message instanceof FileAbortMessage f) { f.validateFields();
+            } else if (message instanceof HistoryRequestMessage h) { h.validateFields();
             } else if (message instanceof HistoryResultMessage h) { h.validateFields();
             } else if (message instanceof RegisterMessage m) {
                 require(m.getUsername() != null && m.getPassword() != null && m.getNickname() != null,

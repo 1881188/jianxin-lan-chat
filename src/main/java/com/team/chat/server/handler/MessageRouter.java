@@ -57,6 +57,8 @@ public final class MessageRouter {
         return switch (type) {
             case HISTORY_REQUEST -> HistoryRequestMessage.class;
                 case HISTORY_RESULT -> HistoryResultMessage.class;
+                case FILE_STATUS -> FileStatusMessage.class;
+                case FILE_ABORT -> FileAbortMessage.class;
                 case REGISTER -> RegisterMessage.class;
             case LOGIN -> LoginMessage.class;
             case REGISTER_RESULT, LOGIN_RESULT, ERROR -> ResultMessage.class;
