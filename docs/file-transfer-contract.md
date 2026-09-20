@@ -87,3 +87,19 @@ FILE_STATUS 仅允许服务端发送；originalSender/receiver 始终为最初�
 静态策略限制文件 10 MiB、基本文件名 255 字符、小写 SHA-256，以及 DATA 长度/索引与 COMPLETE 分片总数。策略必须在处理器替换真实 sender 后调用；当前仍保留旧 FileMessage 的传输层基本检查，尚未启用严格业务校验。超时/并发常量只是供后续实现使用，目前不代表已执行资源管控。
 
 B 可使用状态枚举名称存储状态，继续完成创建事务、条件状态更新和启动失败清理。C 可使用这些 DTO 准备收发和 UI；ChatClient 的 FILE_STATUS 回调分发、FILE_ABORT 发送入口和实际磁盘处理仍待 C 接入。A 后续完成状态机、流式校验、限流超时及正式接线。当前生产服务器尚未注册文件处理器，不能进行真实文件收发验收。双方静态检查不能替代累计字节、顺序、元数据一致性、实际 SHA-256 和落盘安全校验。
+
+
+## A 服务端核心第二批（codex/file-transfer-server）
+
+新增 `server.transfer.FileTransferState` 与 `FileTransferRegistry`。这是可独立测试的内存核心，尚未注册到生产服务器，不能据此宣称 Socket 文件转发完成。
+
+- `FileTransferState` 绑定发起方和接收方的具体连接对象；实际接线必须传入原始 ClientSession，不能传用户名或客户端自报的标识。所有状态操作串行化，但内部无 Socket/数据库 I/O。
+- `receive(connection, frame)` 使用绑定身份替换 sender，验证角色、元数据、分片顺序和长度，流式计算 SHA-256，不保留整个文件。外部连接无权取消或修改此传输；原参与者提交非法帧使本轮失败。
+- 发送者 COMPLETE 通过大小/hash 校验后进入 VERIFYING；接收者 COMPLETE 仅设置 receiverConfirmed。B 持久化 COMPLETED 成功后，调用方才能执行 `commitCompleted()` 并通知成功。数据库失败调用 `fail`，不能提前显示成功。
+- `expire()` 使用注入的单调时钟：请求 60 秒、数据及确认空闲 30 秒，总时限新增 10 分钟。后续接线必须周期调用；目前不是运行中的定时清理器。
+- `abort`、`disconnected`、`fail` 只首次进入失败终态有效，不改写已完成或已拒绝结果。
+- `FileTransferRegistry.reserve` 限制双方账号各参与最多 1 个，全服最多 8 个。`release(id, expectedState)` 必须用于终态且匹配原实例，避免旧清理误删新登记；先记录终态再释放。历史 transferId 防重由 B 的持久层负责，本登记表仅保留活跃传输。
+
+后续 A 必须补齐：正式消息处理器、B 事务适配、每传输外层串行编排（含状态更新/入库/转发顺序）、周期超时、断线回调、慢接收端的有界输出/写超时，以及配额释放。不能将核心方法各自同步视为整个数据库和网络流程已具备原子性。B 接口失败和终态持久化失败也必须释放运行资源并留待重启清理，不能无限占用配额。
+
+B/C 可继续使用上一批公共协议，不依赖这些 A 内部类。跨电脑历史验收及文件真实收发验收仍待执行。

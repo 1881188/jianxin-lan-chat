@@ -7,6 +7,7 @@ public final class FileTransferPolicy {
     public static final long MAX_FILE_SIZE = 10L * 1024 * 1024;
     public static final int MAX_TRANSFERS_PER_USER = 1, MAX_TRANSFERS = 8;
     public static final long REQUEST_TIMEOUT_MILLIS = 60_000, IDLE_TIMEOUT_MILLIS = 30_000;
+    public static final long TOTAL_TIMEOUT_MILLIS = 10 * 60_000;
     private FileTransferPolicy() { }
     public static void validate(FileMessage m) {
         String name = m.getFileName();
