@@ -61,20 +61,37 @@ public final class MemoryMessageRepository implements MessageRepository {
     @Override
     public synchronized List<MessageRecord> findPrivateHistory(
             String userA, String userB, int limit) {
+        return findPrivateHistory(userA, userB, limit, null, null);
+    }
+
+    @Override
+    public synchronized List<MessageRecord> findPrivateHistory(
+            String userA, String userB, int limit,
+            Long beforeTimestamp, String beforeMessageId) {
         requirePositive(limit);
         Objects.requireNonNull(userA, "userA");
         Objects.requireNonNull(userB, "userB");
+        requireCursor(beforeTimestamp, beforeMessageId);
         return latest(messages.values().stream()
                 .filter(message -> isConversation(message, userA, userB))
+                .filter(message -> isBefore(message, beforeTimestamp, beforeMessageId))
                 .sorted(CHRONOLOGICAL)
                 .toList(), limit);
     }
 
     @Override
     public synchronized List<MessageRecord> findGroupHistory(long groupId, int limit) {
+        return findGroupHistory(groupId, limit, null, null);
+    }
+
+    @Override
+    public synchronized List<MessageRecord> findGroupHistory(
+            long groupId, int limit, Long beforeTimestamp, String beforeMessageId) {
         requirePositive(limit);
+        requireCursor(beforeTimestamp, beforeMessageId);
         return latest(messages.values().stream()
                 .filter(message -> Objects.equals(message.groupId(), groupId))
+                .filter(message -> isBefore(message, beforeTimestamp, beforeMessageId))
                 .sorted(CHRONOLOGICAL)
                 .toList(), limit);
     }
@@ -131,6 +148,14 @@ public final class MemoryMessageRepository implements MessageRepository {
                 || (userB.equals(message.sender()) && userA.equals(message.receiver()));
     }
 
+    private static boolean isBefore(
+            MessageRecord message, Long beforeTimestamp, String beforeMessageId) {
+        if (beforeTimestamp == null) return true;
+        return message.sentAt() < beforeTimestamp
+                || (message.sentAt() == beforeTimestamp
+                && message.messageId().compareTo(beforeMessageId) < 0);
+    }
+
     private static List<MessageRecord> latest(List<MessageRecord> history, int limit) {
         int start = Math.max(0, history.size() - limit);
         return new ArrayList<>(history.subList(start, history.size()));
@@ -138,5 +163,14 @@ public final class MemoryMessageRepository implements MessageRepository {
 
     private static void requirePositive(int limit) {
         if (limit <= 0) throw new IllegalArgumentException("limit must be positive");
+    }
+
+    private static void requireCursor(Long beforeTimestamp, String beforeMessageId) {
+        if ((beforeTimestamp == null) != (beforeMessageId == null)) {
+            throw new IllegalArgumentException("cursor fields must both be present or absent");
+        }
+        if (beforeMessageId != null && beforeMessageId.isBlank()) {
+            throw new IllegalArgumentException("beforeMessageId must not be blank");
+        }
     }
 }

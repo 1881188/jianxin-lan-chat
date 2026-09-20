@@ -49,6 +49,24 @@ class JdbcRepositoryTest {
         assertTrue(messages.findById("m1").orElseThrow().delivered());
     }
 
+    @Test
+    void usesTimestampAndMessageIdAsStrictHistoryCursor() throws Exception {
+        JdbcUserRepository users = new JdbcUserRepository(databaseManager);
+        users.save(new User(null, "alice", "hash", "salt", "Alice", 1));
+        users.save(new User(null, "bob", "hash", "salt", "Bob", 2));
+        JdbcMessageRepository messages = new JdbcMessageRepository(databaseManager);
+        messages.save(message("m0", "alice", "bob", 10));
+        messages.save(message("m1", "alice", "bob", 20));
+        messages.save(message("m2", "bob", "alice", 20));
+        messages.save(message("m3", "alice", "bob", 20));
+
+        assertEquals(List.of("m2", "m3"), messages.findPrivateHistory("alice", "bob", 2)
+                .stream().map(MessageRecord::messageId).toList());
+        assertEquals(List.of("m0", "m1"),
+                messages.findPrivateHistory("alice", "bob", 3, 20L, "m2")
+                        .stream().map(MessageRecord::messageId).toList());
+    }
+
     private static MessageRecord message(String id, String sender, String receiver, long time) {
         return new MessageRecord(id, sender, receiver, null, "PRIVATE_CHAT", "hello", time, false);
     }
