@@ -1,5 +1,7 @@
 # 群聊接入盘点与三人对接清单
 
+> 整合更新：codex/group-chat-integration 已接入 B 的 JDBC 群成员及 C 的群聊界面；下文保留原交接记录。当前运行步骤与限制见 [正式群聊整合说明](group-chat-integration.md)。
+
 > 后续实现：用户已同意先用固定测试群。A 在 `codex/group-chat-server` 实现了 GroupMessage.withSender 和 GroupMessageHandler；生产 ServerMain 尚未启用群聊，B 的 SQLite 群仓储和 C 的界面仍待接入。下方盘点表保留实施前基线，最新交付见 [A 群聊处理器](group-chat-server.md)。
 
 2026-09-20；基线 feat/server-stage1-integration。已执行 git fetch origin；可见 C 阶段 1 分支仍为 863063e，B 阶段 1 契约分支仍为 bd8f569。以下描述当前集成代码，不推断队友尚未同步的本地工作。

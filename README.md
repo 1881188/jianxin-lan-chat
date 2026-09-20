@@ -1,12 +1,10 @@
 # Java 局域网聊天系统
 
-成员 C 新增群聊客户端：登录后点击右上角“群聊空间”，可演示群聊或按群 ID 打开真实会话。正式群聊路由与成员持久化仍待 A/B 接入；接口依赖与验证见 [群聊客户端交接](docs/client-group-chat.md)。
-
-本分支已合入 [A 的群聊处理器与测试](docs/group-chat-server.md)，生产入口仍为阶段 1；完整群聊待 B 的 JDBC 群仓储及 A 的正式接线。
+正式群聊已整合 A 的处理器、B 的 SQLite 群成员与 C 的群聊界面。请从 **codex/group-chat-integration** 获取整合版，按 [Eclipse 群聊初始化与验收说明](docs/group-chat-integration.md) 操作；群聊多机人工验收仍待执行。
 
 基于 JDK 17、Maven、Swing、TCP / UDP 和 SQLite JDBC 的课程设计项目。
 
-**当前联调分支：`feat/server-stage1-integration`。** 正式服务器已接入注册、登录、在线列表和持久化私聊。2026-09-20 两台 Windows 电脑在同一手机热点下完成阶段 1 核心多机验收，详见 [验收记录与下一步](docs/stage1-acceptance.md)。此结论不代表群聊、历史消息界面和文件传输已完成，也不代表代码已合入 main/develop。
+**阶段 1 已验收基线：`feat/server-stage1-integration`。** 正式服务器已接入注册、登录、在线列表和持久化私聊。2026-09-20 两台 Windows 电脑在同一手机热点下完成阶段 1 核心多机验收，详见 [验收记录与下一步](docs/stage1-acceptance.md)。此结论不代表群聊、历史消息界面和文件传输已完成，也不代表代码已合入 main/develop。
 
 ## 环境与启动
 
@@ -38,15 +36,15 @@ Eclipse：File → Import → Maven → Existing Maven Projects，选择含 pom.
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts/maven.ps1
 ```
 
-脚本可使用 .tools/ 或已配置的 JAVA_HOME / PATH，结束后恢复环境变量。.tools/、运行数据库和接收文件不提交 Git，队友需自行准备工具。本功能分支在 JDK 17 下 clean verify 共 103 项通过（含新增群聊测试 7 项）；群聊界面与多机人工验收尚待 B/C 接入。
+脚本可使用 .tools/ 或已配置的 JAVA_HOME / PATH，结束后恢复环境变量。.tools/、运行数据库和接收文件不提交 Git，队友需自行准备工具。本次 JDK 17 / clean verify 共 117 项测试通过。自动化测试及本次整合范围见 [正式群聊整合说明](docs/group-chat-integration.md)；多机群聊人工验收尚待执行。
 
 ## 分工与当前范围
 
 | 成员 | 已接入阶段 1 | 后续对接 |
 | --- | --- | --- |
-| A | 公共协议、TCP/UDP、会话、路由、正式注册登录与私聊处理器 | 群聊权限与转发、历史查询路由、文件传输状态管理 |
-| B | SQLite 初始化、JDBC、用户认证、私聊保存与投递状态 | 群组/成员业务、分页历史查询、文件记录及业务校验 |
-| C | Swing 登录注册、在线列表、真实连接、私聊与断线提示 | 群聊界面、历史加载、文件选择及传输状态 |
+| A | 公共协议、TCP/UDP、会话、路由、正式注册登录、私聊及群聊接线 | 群聊人工验收、历史查询路由、文件传输状态管理 |
+| B | SQLite 初始化、JDBC、用户认证、私聊保存与投递状态、群组/成员持久化 | 分页历史查询、文件记录及业务校验 |
+| C | Swing 登录注册、在线列表、真实连接、私聊与断线提示、群聊界面 | 历史加载、文件选择及传输状态 |
 
 后续功能须先核对 B/C 已有实现和接口，再分工补齐；表中后续事项不表示其本地实现均不存在。
 
@@ -65,4 +63,4 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/maven.ps1
 - [客户端接口](docs/client-contracts.md)
 - [B 的阶段 1 业务契约](docs/member-b-stage1-contract.md)
 
-当前联调成果从 feat/server-stage1-integration 获取。旧网络层文档中的阶段描述仅代表当时范围，当前集成状态以本页和验收记录为准。通过 PR 审查后再合入 develop，稳定后合入 main；不要强推共享分支。此次验收不自动合并既有 PR。
+当前群聊整合成果从 codex/group-chat-integration 获取，阶段 1 基线仍保留。旧网络层文档中的阶段描述仅代表当时范围，当前集成状态以本页和验收记录为准。通过 PR 审查后再合入 develop，稳定后合入 main；不要强推共享分支。此次验收不自动合并既有 PR。

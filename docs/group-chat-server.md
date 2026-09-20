@@ -1,5 +1,7 @@
 # A：固定测试群消息处理器
 
+> 整合更新：codex/group-chat-integration 已接入 B 的 JDBC 群成员及 C 的群聊界面；下文保留原交接记录。当前运行步骤与限制见 [正式群聊整合说明](group-chat-integration.md)。
+
 分支：codex/group-chat-server；基于阶段 1 集成分支。固定测试群方案已获用户同意。此交付为 A 的处理器与公共 DTO 补齐，不是完整群聊功能上线。
 
 ## 已实现

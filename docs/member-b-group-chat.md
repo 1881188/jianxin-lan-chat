@@ -1,5 +1,7 @@
 # 成员 B 群聊数据库与业务交接
 
+> 整合更新：codex/group-chat-integration 已接入 B 的 JDBC 群成员及 C 的群聊界面；下文保留原交接记录。当前运行步骤与限制见 [正式群聊整合说明](group-chat-integration.md)。
+
 分支 `feat/group-service` 基于阶段 1 验收分支，仅补充成员 B 的群组持久化和业务入口，
 不修改成员 A 的群聊处理器或成员 C 的客户端。
 

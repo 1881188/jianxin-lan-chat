@@ -1,5 +1,7 @@
 # 成员 C 群聊客户端交接（待正式群聊接入）
 
+> 整合更新：codex/group-chat-integration 已接入 B 的 JDBC 群成员及 C 的群聊界面；下文保留原交接记录。当前运行步骤与限制见 [正式群聊整合说明](group-chat-integration.md)。
+
 基线：A 的阶段 1 验收分支；已合入 `codex/group-chat-server` 的 `11658a0`。本功能在 `feat/group-chat-ui` 开发。
 
 ## 已实现
