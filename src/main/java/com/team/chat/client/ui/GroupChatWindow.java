@@ -30,6 +30,7 @@ final class GroupChatWindow extends JDialog implements ClientEventListener {
     private final java.util.Map<Long, String> pending = new java.util.HashMap<>();
     private final java.util.Map<Long, Timer> timeouts = new java.util.HashMap<>();
     private boolean authenticated = true, released;
+    private HistoryWindow historyWindow;
 
     GroupChatWindow(JFrame owner, ChatGateway gateway, String self, boolean demo) {
         super(owner, "紫笺 · 群聊空间", false);
@@ -58,7 +59,17 @@ final class GroupChatWindow extends JDialog implements ClientEventListener {
         root.add(side, BorderLayout.WEST);
         JPanel main = panel(new BorderLayout(), BACKGROUND);
         JPanel top = vertical(SURFACE); top.setBorder(new EmptyBorder(25, 28, 22, 28));
-        top.add(title); gap(top, 8); top.add(subtitle); main.add(top, BorderLayout.NORTH);
+        top.add(title); gap(top, 8); top.add(subtitle);
+        JPanel header = panel(new BorderLayout(), SURFACE); header.add(top);
+        JButton history = button("查看历史", false);
+        history.addActionListener(e -> {
+            if (!authenticated || selected == null) { notice.setText("请先登录并选择群会话"); return; }
+            if (historyWindow != null) historyWindow.dispose();
+            historyWindow = new HistoryWindow(this, gateway, self, com.team.chat.common.protocol.MessageType.GROUP_CHAT, null, selected.id, demo);
+            historyWindow.showHistory();
+        });
+        JPanel headerActions = panel(new FlowLayout(FlowLayout.RIGHT, 22, 24), SURFACE); headerActions.add(history);
+        header.add(headerActions, BorderLayout.EAST); main.add(header, BorderLayout.NORTH);
         messages.setBorder(new EmptyBorder(24, 28, 20, 28)); main.add(messageScroll);
         JPanel bottom = panel(new BorderLayout(0, 12), SURFACE); bottom.setBorder(new EmptyBorder(15, 22, 18, 22));
         notice.setToolTipText("通用错误无法关联某条消息；请勿把服务器回显理解为全体成员已读。"); bottom.add(notice, BorderLayout.NORTH);
@@ -189,6 +200,7 @@ final class GroupChatWindow extends JDialog implements ClientEventListener {
     public void onFileRequest(FileMessage message) { }
     public void onFileProgress(String id, long done, long total) { }
     @Override public void dispose() {
+        if (historyWindow != null) { historyWindow.dispose(); historyWindow = null; }
         if (!released) { released = true; clearPending(); gateway.removeListener(this); }
         super.dispose();
     }

@@ -25,6 +25,7 @@ final class ClientProbe implements ClientEventListener {
     public void onLoginResult(ResultMessage m){add("login",m);}
     public void onPrivateMessage(PrivateMessage m){add("private",m);}
     public void onGroupMessage(GroupMessage m){add("group",m);}
+    public void onHistoryResult(HistoryResultMessage m){add("history",m);}
     public void onOnlineUsersChanged(List<UserSummary> u){add("users",u);}
     public void onFileRequest(FileMessage m){add("file",m);}
     public void onFileProgress(String id,long n,long total){add("progress",n);}

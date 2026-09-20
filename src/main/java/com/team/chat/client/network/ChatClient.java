@@ -22,6 +22,7 @@ public final class ChatClient extends AbstractChatGateway {
     private String pendingLogin;
     private boolean pendingAuth;
     private long authSerial;
+    private final HistoryRequests historyRequests = new HistoryRequests();
 
     public ChatClient() { this(3000, ProtocolConstants.UDP_PORT); }
     public ChatClient(int timeoutMillis, int discoveryPort) {
@@ -122,6 +123,10 @@ public final class ChatClient extends AbstractChatGateway {
                         case ONLINE_USERS -> { var users = List.copyOf(((OnlineUsersMessage) message).getUsers()); emit(l -> l.onOnlineUsersChanged(users)); }
                         case PRIVATE_CHAT -> emit(l -> l.onPrivateMessage((PrivateMessage) message));
                         case GROUP_CHAT -> emit(l -> l.onGroupMessage((GroupMessage) message));
+                        case HISTORY_RESULT -> {
+                            var result = (HistoryResultMessage) message;
+                            if (historyRequests.accept(result, username)) emit(l -> l.onHistoryResult(result));
+                        }
                         case FILE_REQUEST -> emit(l -> l.onFileRequest((FileMessage) message));
                         case LOGOUT -> { disconnect(epoch, null); return; }
                         case HEARTBEAT -> { /* Control response, not a chat or successful login. */ }
@@ -174,6 +179,28 @@ public final class ChatClient extends AbstractChatGateway {
             sendNow(new GroupMessage(username, groupId, content), generation);
         });
     }
+    public void requestHistory(HistoryRequestMessage request) {
+        Objects.requireNonNull(request).validateFields();
+        synchronized (guard) {
+            if (closed || state != ClientConnectionState.AUTHENTICATED) {
+                emit(l -> l.onHistoryResult(HistoryRequests.failure(request, ErrorCode.NOT_AUTHENTICATED, "请先登录后查询历史"))); return;
+            }
+            if (!historyRequests.add(request)) {
+                emit(l -> l.onHistoryResult(HistoryRequests.failure(request, ErrorCode.INVALID_REQUEST, "查询过多，请等待其他窗口完成"))); return;
+            }
+            long epoch = generation;
+            deadlines.schedule(() -> {
+                synchronized (guard) {
+                    if (current(epoch) && historyRequests.remove(request.getMessageId()) != null)
+                        emit(l -> l.onHistoryResult(HistoryRequests.failure(request, ErrorCode.INTERNAL_ERROR, "历史查询超时，可点击重试")));
+                }
+            }, 15, TimeUnit.SECONDS);
+            enqueue(() -> {
+                if (current(epoch) && historyRequests.contains(request.getMessageId())) sendNow(request, epoch);
+            });
+        }
+    }
+    public void cancelHistory(String id) { historyRequests.remove(id); }
     private boolean sendNow(ChatMessage message, long epoch) {
         ObjectOutputStream stream;
         synchronized (guard) { if (!current(epoch)) return false; stream = output; }
@@ -191,6 +218,7 @@ public final class ChatClient extends AbstractChatGateway {
         synchronized (guard) {
             if (generation != epoch) return;
             generation++;
+            historyRequests.clear();
             try { if (socket != null) socket.close(); } catch (IOException ignored) { }
             if (discovery != null) discovery.close();
             socket = null; discovery = null; output = null; username = null; pendingLogin = null; pendingAuth = false;

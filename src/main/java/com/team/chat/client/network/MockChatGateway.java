@@ -12,6 +12,8 @@ public final class MockChatGateway extends AbstractChatGateway {
     private volatile long generation;
     private volatile boolean rejectLogin;
     private boolean authPending;
+    private final HistoryRequests historyRequests = new HistoryRequests();
+    private final long historyTime = System.currentTimeMillis() - TimeUnit.DAYS.toMillis(2);
     public void setRejectLogin(boolean value) { rejectLogin = value; }
     private void later(long delay, Runnable work) {
         long epoch = generation;
@@ -71,9 +73,44 @@ public final class MockChatGateway extends AbstractChatGateway {
             emit(l -> l.onGroupMessage(reply));
         });
     }
+    public void requestHistory(HistoryRequestMessage request) {
+        request.validateFields();
+        if (state != ClientConnectionState.AUTHENTICATED) {
+            emit(l -> l.onHistoryResult(HistoryRequests.failure(request, ErrorCode.NOT_AUTHENTICATED, "请先登录"))); return;
+        }
+        if (!historyRequests.add(request)) {
+            emit(l -> l.onHistoryResult(HistoryRequests.failure(request, ErrorCode.INVALID_REQUEST, "查询过多"))); return;
+        }
+        later(300, () -> {
+            if (!historyRequests.contains(request.getMessageId())) return;
+            HistoryResultMessage result;
+            if (request.getConversationType() == MessageType.GROUP_CHAT && request.getGroupId() != 1 && request.getGroupId() != 2) {
+                result = HistoryRequests.failure(request, ErrorCode.GROUP_PERMISSION_DENIED, "演示模式仅提供群 1 和群 2");
+            } else {
+                var rows = new java.util.ArrayList<HistoryEntry>();
+                String target = request.getConversationType() + ":" + request.getPeerUsername() + ":" + request.getGroupId();
+                for (int i = 0; i < 75; i++) {
+                    String sender = i % 2 == 0 ? username : request.getConversationType() == MessageType.PRIVATE_CHAT ? request.getPeerUsername() : "zhangsan";
+                    String receiver = request.getConversationType() == MessageType.PRIVATE_CHAT ? (sender.equals(username) ? request.getPeerUsername() : username) : null;
+                    String id = java.util.UUID.nameUUIDFromBytes((username + ":" + target + ":" + i).getBytes(java.nio.charset.StandardCharsets.UTF_8)).toString();
+                    rows.add(new HistoryEntry(id, request.getConversationType(), sender, receiver, request.getGroupId(),
+                            "演示历史 · 第 " + (i + 1) + " 条记录\n这是模拟内容，用来体验重新查看和向前翻页。", historyTime + (i / 3) * 60000L));
+                }
+                rows.sort((a, b) -> HistoryRequests.compare(a.cursor(), b.cursor()));
+                if (request.getBefore() != null) rows.removeIf(e -> HistoryRequests.compare(e.cursor(), request.getBefore()) >= 0);
+                boolean more = rows.size() > request.getLimit();
+                var page = List.copyOf(rows.subList(Math.max(0, rows.size() - request.getLimit()), rows.size()));
+                result = new HistoryResultMessage(request.getMessageId(), request.getConversationType(), request.getPeerUsername(), request.getGroupId(),
+                        ErrorCode.OK, "模拟历史，不是数据库记录", page, more, more ? page.get(0).cursor() : null);
+            }
+            try { if (historyRequests.accept(result, username)) emit(l -> l.onHistoryResult(result)); }
+            catch (IOException impossible) { throw new IllegalStateException(impossible); }
+        });
+    }
+    public void cancelHistory(String id) { historyRequests.remove(id); }
     public void simulateDisconnect() { disconnect(new IOException("模拟连接中断")); }
     private synchronized void disconnect(Throwable cause) {
-        generation++; authPending = false; username = null; transition(ClientConnectionState.DISCONNECTED); emit(l -> l.onDisconnected(cause));
+        generation++; historyRequests.clear(); authPending = false; username = null; transition(ClientConnectionState.DISCONNECTED); emit(l -> l.onDisconnected(cause));
     }
     public void logout() { disconnect(null); }
     public synchronized void close() { if (closed) return; closed = true; disconnect(null); timer.shutdownNow(); }

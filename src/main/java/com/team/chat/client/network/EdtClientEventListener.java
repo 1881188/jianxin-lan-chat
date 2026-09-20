@@ -38,6 +38,11 @@ public final class EdtClientEventListener implements ClientEventListener {
         SwingUtilities.invokeLater(() -> delegate.onRegisterResult(result));
     }
 
+    @Override public void onHistoryResult(com.team.chat.common.model.HistoryResultMessage result) {
+        Objects.requireNonNull(result, "result");
+        SwingUtilities.invokeLater(() -> delegate.onHistoryResult(result));
+    }
+
     @Override
     public void onLoginResult(ResultMessage result) {
         Objects.requireNonNull(result, "result");

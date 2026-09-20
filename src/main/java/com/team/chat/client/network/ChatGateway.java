@@ -23,6 +23,14 @@ public interface ChatGateway extends AutoCloseable {
 
     void sendGroup(long groupId, String content);
 
+    /** Caller constructs the request first, registering its ID before this asynchronous operation. */
+    default void requestHistory(com.team.chat.common.model.HistoryRequestMessage request) {
+        throw new UnsupportedOperationException("此网关尚未支持历史查询");
+    }
+
+    /** Cancels local response handling only; the server may already be processing the request. */
+    default void cancelHistory(String requestId) { }
+
     void requestFile(String receiver, Path file);
 
     void acceptFile(String transferId, Path saveTo);
