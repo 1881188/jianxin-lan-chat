@@ -4,6 +4,8 @@ import com.team.chat.common.model.*;
 import com.team.chat.common.protocol.*;
 import java.io.*;
 import java.net.*;
+import java.nio.file.Path;
+import com.team.chat.client.file.ClientFileTransfers;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.concurrent.*;
@@ -23,6 +25,7 @@ public final class ChatClient extends AbstractChatGateway {
     private boolean pendingAuth;
     private long authSerial;
     private final HistoryRequests historyRequests = new HistoryRequests();
+    private volatile ClientFileTransfers files;
 
     public ChatClient() { this(3000, ProtocolConstants.UDP_PORT); }
     public ChatClient(int timeoutMillis, int discoveryPort) {
@@ -115,7 +118,14 @@ public final class ChatClient extends AbstractChatGateway {
                         case LOGIN_RESULT -> {
                             var result = (ResultMessage) message;
                             if (pendingLogin == null) throw new IOException("未请求的登录结果");
-                            if (result.isSuccess()) { username = pendingLogin; transition(ClientConnectionState.AUTHENTICATED); }
+                            if (result.isSuccess()) {
+                                username = pendingLogin;
+                                files = new ClientFileTransfers(username, m -> sendFileFrame(m, epoch),
+                                        update -> emit(l -> l.onFileTransferUpdated(update)),
+                                        offer -> emit(l -> l.onFileRequest(offer)),
+                                        () -> disconnect(epoch, new IOException("文件接收速度不足，连接已关闭以保护内存")));
+                                transition(ClientConnectionState.AUTHENTICATED);
+                            }
                             pendingLogin = null; pendingAuth = false;
                             emit(l -> l.onLoginResult(result));
                         }
@@ -127,7 +137,10 @@ public final class ChatClient extends AbstractChatGateway {
                             var result = (HistoryResultMessage) message;
                             if (historyRequests.accept(result, username)) emit(l -> l.onHistoryResult(result));
                         }
-                        case FILE_REQUEST -> emit(l -> l.onFileRequest((FileMessage) message));
+                        case FILE_REQUEST, FILE_ACCEPT, FILE_REJECT, FILE_DATA, FILE_COMPLETE, FILE_STATUS -> {
+                            if (files == null) throw new IOException("登录前收到文件事件");
+                            files.receive(message);
+                        }
                         case LOGOUT -> { disconnect(epoch, null); return; }
                         case HEARTBEAT -> { /* Control response, not a chat or successful login. */ }
                         default -> error(ErrorCode.UNSUPPORTED_MESSAGE, "收到尚未开放的文件事件");
@@ -201,6 +214,26 @@ public final class ChatClient extends AbstractChatGateway {
         }
     }
     public void cancelHistory(String id) { historyRequests.remove(id); }
+    public void requestFile(String receiver, Path source) {
+        var current = files;
+        if (current == null || state != ClientConnectionState.AUTHENTICATED) { error(ErrorCode.NOT_AUTHENTICATED, "请先登录"); return; }
+        current.request(receiver, source);
+    }
+    public void acceptFile(String id, Path destination) { var current = files; if (current != null) current.accept(id, destination); }
+    public void rejectFile(String id) { var current = files; if (current != null) current.reject(id); }
+    public void cancelFile(String id) { var current = files; if (current != null) current.cancel(id); }
+    /** Disk worker waits for just one chunk; it never floods the shared writer queue. */
+    private void sendFileFrame(ChatMessage message, long epoch) throws Exception {
+        if (!current(epoch)) throw new IOException("连接已关闭");
+        Future<Boolean> pending = writer.submit(() -> sendNow(message, epoch));
+        try {
+            if (!pending.get(5, TimeUnit.SECONDS)) throw new IOException("文件发送失败");
+        } catch (TimeoutException timeout) {
+            pending.cancel(false);
+            disconnect(epoch, new SocketTimeoutException("文件写入超时，连接已关闭"));
+            throw timeout;
+        }
+    }
     private boolean sendNow(ChatMessage message, long epoch) {
         ObjectOutputStream stream;
         synchronized (guard) { if (!current(epoch)) return false; stream = output; }
@@ -219,6 +252,8 @@ public final class ChatClient extends AbstractChatGateway {
             if (generation != epoch) return;
             generation++;
             historyRequests.clear();
+            var previousFiles = files; files = null;
+            if (previousFiles != null) previousFiles.close();
             try { if (socket != null) socket.close(); } catch (IOException ignored) { }
             if (discovery != null) discovery.close();
             socket = null; discovery = null; output = null; username = null; pendingLogin = null; pendingAuth = false;

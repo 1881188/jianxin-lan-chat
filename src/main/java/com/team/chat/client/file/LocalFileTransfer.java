@@ -1,6 +1,9 @@
 package com.team.chat.client.file;
 
 import com.team.chat.common.protocol.ProtocolConstants;
+import com.team.chat.common.protocol.FileTransferPolicy;
+import com.team.chat.common.protocol.MessageType;
+import com.team.chat.common.model.FileMessage;
 import java.io.*;
 import java.nio.file.*;
 import java.security.*;
@@ -9,15 +12,13 @@ import java.util.function.BooleanSupplier;
 
 /** Client disk primitives. No sockets or assumptions about FILE_ACCEPT/COMPLETE wire semantics. */
 public final class LocalFileTransfer {
-    /** Local preview limit only, not a team-approved network limit. */
-    public static final long MAX_BYTES = 100L * 1024 * 1024;
+    public static final long MAX_BYTES = FileTransferPolicy.MAX_FILE_SIZE;
     public record Metadata(String name, long size, String sha256) {
         public Metadata {
-            if (name == null || name.isBlank() || name.equals(".") || name.equals("..")
-                    || name.contains("/") || name.contains("\\") || name.contains(":")
-                    || name.chars().anyMatch(c -> c < 32)) throw new IllegalArgumentException("文件名不合法");
-            if (size < 0 || size > MAX_BYTES) throw new IllegalArgumentException("本机预演仅支持不超过 100 MiB 的文件");
+            if (size < 0 || size > MAX_BYTES) throw new IllegalArgumentException("文件不能超过 10 MiB");
             if (sha256 == null || !sha256.matches("[0-9a-f]{64}")) throw new IllegalArgumentException("SHA-256 不合法");
+            FileTransferPolicy.validate(new FileMessage(MessageType.FILE_REQUEST, "sender", "receiver",
+                    "00000000-0000-0000-0000-000000000000", name, size, sha256, 0, new byte[0]));
         }
     }
     public record Prepared(Path source, Metadata metadata) { }
@@ -55,7 +56,7 @@ public final class LocalFileTransfer {
              InputStream in = Files.newInputStream(file.source(), LinkOption.NOFOLLOW_LINKS)) {
             byte[] buffer = new byte[ProtocolConstants.FILE_CHUNK_SIZE]; int index = 0; long done = 0;
             while (true) {
-                check(cancelled); int n = in.read(buffer); if (n < 0) break;
+                check(cancelled); int n = in.readNBytes(buffer, 0, buffer.length); if (n == 0) break;
                 receiver.accept(index++, Arrays.copyOf(buffer, n)); done += n;
                 progress.update(new Progress("分片写入本机临时文件", done, file.metadata().size()));
             }
@@ -73,18 +74,23 @@ public final class LocalFileTransfer {
         private int next;
         private boolean completed, failed;
         public Receiver(Metadata metadata, Path destination) throws IOException {
+            this(metadata, destination, UUID.randomUUID().toString());
+        }
+        public Receiver(Metadata metadata, Path destination, String transferId) throws IOException {
             this.metadata = Objects.requireNonNull(metadata);
             this.destination = destination.toAbsolutePath().normalize();
             if (Files.exists(this.destination, LinkOption.NOFOLLOW_LINKS)) throw new FileAlreadyExistsException("目标已存在，请另选文件名");
             if (!Files.isDirectory(this.destination.getParent())) throw new IOException("保存目录不存在");
             // Remote name is display metadata only; the user supplies the exact destination.
-            temporary = Files.createTempFile(this.destination.getParent(), ".chat-transfer-", ".part");
+            // Hash the untrusted ID rather than treating it as a filesystem component.
+            String safeId = HexFormat.of().formatHex(digest().digest(transferId.getBytes(java.nio.charset.StandardCharsets.UTF_8))).substring(0, 16);
+            temporary = Files.createTempFile(this.destination.getParent(), ".chat-transfer-" + safeId + "-", ".part");
             try { output = Files.newOutputStream(temporary, StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS); }
             catch (IOException failure) { Files.deleteIfExists(temporary); throw failure; }
         }
         public void accept(int index, byte[] bytes) throws IOException {
             if (completed || failed || output == null) throw new IOException("接收已结束");
-            if (index != next || bytes == null || bytes.length == 0 || bytes.length > ProtocolConstants.FILE_CHUNK_SIZE
+            if (index != next || bytes == null || bytes.length == 0 || bytes.length != Math.min(ProtocolConstants.FILE_CHUNK_SIZE, metadata.size() - count)
                     || count + bytes.length > metadata.size()) { failed = true; throw new IOException("文件分片顺序或长度不合法"); }
             try { output.write(bytes); hash.update(bytes); count += bytes.length; next++; }
             catch (IOException failure) { failed = true; throw failure; }

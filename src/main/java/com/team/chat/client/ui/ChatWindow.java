@@ -128,7 +128,7 @@ public final class ChatWindow extends JFrame implements ClientEventListener {
             historyWindow.showHistory();
         });
         JButton fileButton=button("文件传输",false);
-        fileButton.addActionListener(e->{if(fileWindow!=null)fileWindow.dispose();fileWindow=new FileTransferWindow(this);fileWindow.setVisible(true);});
+        fileButton.addActionListener(e->{if(fileWindow!=null)fileWindow.showFor(selected);});
         headerActions.add(historyButton);headerActions.add(groupButton);headerActions.add(fileButton);headerActions.add(info);top.add(headerActions,BorderLayout.EAST);
         messages.setBorder(new EmptyBorder(26,30,20,30)); chat.add(messageScroll);
         JPanel bottom=panel(new BorderLayout(0,10),SURFACE); bottom.setBorder(new EmptyBorder(16,26,18,26));
@@ -190,7 +190,7 @@ public final class ChatWindow extends JFrame implements ClientEventListener {
         if(next==ClientConnectionState.DISCONNECTED){finishAuth();sendBusy=false;send.setEnabled(false);}
     }
     public void onRegisterResult(ResultMessage result){finishAuth();loginNotice.setText(result.isSuccess()?"注册成功，请点击登录进入空间":result.getMessage());}
-    public void onLoginResult(ResultMessage result){finishAuth();if(!result.isSuccess()){loginNotice.setText(result.getMessage());return;}password.setText("");groupWindow=new GroupChatWindow(this,gateway,currentUser,demo);cards.show(root,"main");tell(demo?"演示模式：账号、伙伴与回复均为模拟数据":"已登录。发送成功仅代表请求已提交，送达状态等待服务端确认。",false);}
+    public void onLoginResult(ResultMessage result){finishAuth();if(!result.isSuccess()){loginNotice.setText(result.getMessage());return;}password.setText("");groupWindow=new GroupChatWindow(this,gateway,currentUser,demo);fileWindow=new FileTransferWindow(this,gateway,demo);cards.show(root,"main");tell(demo?"演示模式：账号、伙伴与回复均为模拟数据":"已登录。发送成功仅代表请求已提交，送达状态等待服务端确认。",false);}
     public void onOnlineUsersChanged(List<UserSummary> users){online=List.copyOf(users);filterUsers();if(selected==null&&!people.isEmpty())userList.setSelectedIndex(0);refreshHeading();}
     private void filterUsers(){
         String term=search.getText().strip().toLowerCase(Locale.ROOT);String keep=selected;people.clear();
@@ -241,7 +241,8 @@ public final class ChatWindow extends JFrame implements ClientEventListener {
         groupWindow.onGroupMessage(message);
         if(!groupWindow.isVisible())tell("群 "+message.getGroupId()+" 有新消息，点击右上方群聊空间查看",false);
     }
-    public void onFileRequest(FileMessage message){tell("收到文件请求；文件接收尚未开放，请通知发送者",true);}
+    public void onFileTransferUpdated(com.team.chat.client.file.FileTransferUpdate update){if(fileWindow!=null)fileWindow.update(update);}
+    public void onFileRequest(FileMessage message){if(fileWindow!=null)fileWindow.showFor(null);tell("收到文件邀请，请在文件传输窗口选择接受或拒绝",false);}
     public void onFileProgress(String id,long done,long total){ }
     public void onError(ResultMessage error){finishAuth();sendBusy=false;refreshHeading();String text=error.getCode()==ErrorCode.UNSUPPORTED_MESSAGE?"服务器尚未接入此功能；可切换演示模式体验界面":error.getMessage();loginNotice.setText(text);tell(text,true);}
     public void onDisconnected(Throwable cause){finishAuth();sendBusy=false;online=List.of();filterUsers();refreshHeading();String text=cause==null?"连接已结束":"连接中断或失败，请检查服务端。退出后可重新连接。";loginNotice.setText(text);tell(text,true);}

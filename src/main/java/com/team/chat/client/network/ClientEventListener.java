@@ -13,6 +13,8 @@ import java.util.List;
  * 注册、登录和 ERROR 均使用 A 提供的 ResultMessage。
  */
 public interface ClientEventListener {
+    /** Local file state snapshot. COMPLETED requires the server's final acknowledgement. */
+    default void onFileTransferUpdated(com.team.chat.client.file.FileTransferUpdate update) { }
     /** Independent, correlated history page on EDT; never a realtime chat event. */
     default void onHistoryResult(com.team.chat.common.model.HistoryResultMessage result) { }
     /** Local connection events, not new wire messages; default preserves stage 0 consumers. */
@@ -34,7 +36,7 @@ public interface ClientEventListener {
 
     void onFileRequest(FileMessage message);
 
-    /** 进度单位为字节；最终成功与校验语义留待文件协议确定。 */
+    /** 进度单位为字节；最终成功以 onFileTransferUpdated 的 COMPLETED 为准。 */
     void onFileProgress(String transferId, long transferred, long total);
 
     void onError(ResultMessage error);

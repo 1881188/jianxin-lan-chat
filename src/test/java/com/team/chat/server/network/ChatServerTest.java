@@ -181,7 +181,9 @@ class ChatServerTest {
     @Test void malformedObjectDoesNotStopOtherConnections() throws Exception {
         var server = start(controlRouter(), new SessionManager(), 2);
         try (var peer = new Peer(server.tcpPort()); var healthy = new Peer(server.tcpPort())) {
-            peer.send(new Date());
+            // Windows may surface the intentional server disconnect during reset/flush.
+            // Either outcome is valid; the healthy connection must still respond below.
+            try { peer.send(new Date()); } catch (java.net.SocketException expectedClose) { }
             assertThrows(IOException.class, peer::read);
             healthy.heartbeat();
         } finally { stop(server); }
