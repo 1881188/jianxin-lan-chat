@@ -51,6 +51,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/maven.ps1
 ## 文档与协作
 
 - [阶段 1 验收及下一阶段分工](docs/stage1-acceptance.md)
+- [群聊接入盘点与三人对接清单（待确认）](docs/group-chat-handoff.md)
 - [正式私聊：顺序、错误及持久化语义](docs/private-chat-integration.md)
 - [正式注册登录](docs/auth-integration.md)
 - [公共协议](docs/protocol-v1.md)
