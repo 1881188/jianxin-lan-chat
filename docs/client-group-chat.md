@@ -1,6 +1,6 @@
 # 成员 C 群聊客户端交接（待正式群聊接入）
 
-基线：A 的 `feat/server-stage1-integration`，`f5f1ce6`。本功能在 `feat/group-chat-ui` 开发。
+基线：A 的阶段 1 验收分支；已合入 `codex/group-chat-server` 的 `11658a0`。本功能在 `feat/group-chat-ui` 开发。
 
 ## 已实现
 
@@ -15,15 +15,15 @@
 
 ## 沿用协议
 
-没有修改 common、ClientEventListener、ChatGateway、数据库或服务端。真实 ChatClient 使用既有 `sendGroup(long groupId, String content)` 构造 `GroupMessage`，沿用后台单发送线程和 EDT `onGroupMessage` 回调。
+C 自身改动没有修改 common、ClientEventListener、ChatGateway、数据库或服务端；A 的公共模型与处理器通过正常合并引入。真实 ChatClient 使用既有 `sendGroup(long groupId, String content)` 构造 `GroupMessage`，沿用后台单发送线程和 EDT `onGroupMessage` 回调。
 
 客户端期望服务器广播给在线成员（包含发送者），保留原消息 ID、群 ID、正文和时间。当前正式服务器尚未注册 GROUP_CHAT，真实发送会收到 UNSUPPORTED_MESSAGE。测试用群处理器仅用于验证客户端传输，不代表生产群权限或持久化实现。
 
 ## 请 A 确认或补齐
 
-1. 正式 GROUP_CHAT 处理器：使用登录会话身份、校验群存在与成员权限、调用 B 保存、向在线成员广播并包含发送者回显。
-2. 确认保存/广播的先后顺序、部分成员离线或写出失败时的错误规则，不能将全体群成员统一标为已读。
-3. GroupMessage 当前没有 PrivateMessage.withSender 类似方法。请在 A 所有的公共模型中决定如何覆盖不可信 sender 并保留原 ID/时间；不能通过重新构造消息导致 ID 改变。
+1. A 已提供 GROUP_CHAT 处理器：使用登录会话身份、校验群存在与成员权限、调用 B 保存、向在线成员广播并包含发送者回显。收到 B 的 JDBC 群仓储后，由 A 在 ServerApplication 中注入并注册该处理器。
+2. 已对齐 A 的保存后广播顺序；离线成员跳过，单个成员写出失败不阻止其他成员，不能将全体群成员统一标为已读。
+3. A 已补齐 GroupMessage.withSender，覆盖不可信 sender 并保留原 ID/时间。C 仍按 messageId 去重，无需变更监听器或公共协议。
 4. 群列表/群名/成员列表目前没有网络请求与响应。当前手输群号可用于首轮联调；正式列表需共同确认 DTO 与消息类型，再由 C 对接。C 不读取 B 的 SQLite 或 Repository。
 5. 若不广播本人回显，请先确定替代回执；客户端不能把本地 Socket 写出当作成功回显。
 
@@ -36,6 +36,8 @@
 
 ## 验证
 
-JDK 17：`mvn clean verify`。102 项通过（原 96 项，加 3 项群客户端与 3 项群会话存储测试）。包括 Mock/EDT、输入校验、双真实客户端经测试路由接收同 ID 群消息、去重/未读/会话隔离与内存上限。正式服务器群权限、群消息入库与多机群聊仍待 A/B 接入后验收。
+JDK 17：`mvn clean verify`。110 项通过（A 基线 103 项，加 C 的 4 项群客户端与 3 项群会话存储测试）。包括 Mock/EDT、输入校验、双真实客户端经测试路由接收同 ID 群消息、去重/未读/会话隔离与内存上限。
+
+新增三客户端联合测试使用 A 的真实 LoginMessageHandler/GroupMessageHandler、B 的 UserService/JDBC 消息仓储、C 的 ChatClient：验证三方同 ID 接收、只保存一条群消息、不将单一 delivered 标记设为全群已送达、不存在群被拒绝。群成员仍使用 MemoryGroupRepository；临时建群 SQL 仅为测试夹具，不属于生产初始化。正式 JDBC 群成员与多机群聊仍待 B/A 接入后验收。
 
 演示：运行 ClientMain → 进入演示空间 → 群聊空间 → 群 1 发消息 → 群 2 切换 → 隐藏窗口后重新打开。阶段一真实注册、登录和私聊回归测试仍通过。

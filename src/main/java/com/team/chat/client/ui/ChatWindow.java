@@ -219,7 +219,13 @@ public final class ChatWindow extends JFrame implements ClientEventListener {
         }
         messages.add(Box.createVerticalGlue());messages.revalidate();messages.repaint();SwingUtilities.invokeLater(()->messageScroll.getVerticalScrollBar().setValue(messageScroll.getVerticalScrollBar().getMaximum()));
     }
-    public void onGroupMessage(GroupMessage message){if(groupWindow!=null&&!groupWindow.isVisible())tell("群 "+message.getGroupId()+" 有新消息，点击右上方群聊空间查看",false);}
+    public void onGroupMessage(GroupMessage message){
+        if(groupWindow==null)return;
+        // A group event may have been queued before the login callback installed the child listener.
+        // Forward through the persistent listener too; messageId deduplication prevents double display.
+        groupWindow.onGroupMessage(message);
+        if(!groupWindow.isVisible())tell("群 "+message.getGroupId()+" 有新消息，点击右上方群聊空间查看",false);
+    }
     public void onFileRequest(FileMessage message){tell("收到文件请求；文件接收尚未开放，请通知发送者",true);}
     public void onFileProgress(String id,long done,long total){ }
     public void onError(ResultMessage error){finishAuth();sendBusy=false;refreshHeading();String text=error.getCode()==ErrorCode.UNSUPPORTED_MESSAGE?"服务器尚未接入此功能；可切换演示模式体验界面":error.getMessage();loginNotice.setText(text);tell(text,true);}
