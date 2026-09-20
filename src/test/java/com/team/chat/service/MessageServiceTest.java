@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import com.team.chat.common.model.PrivateMessage;
+import com.team.chat.common.model.GroupMessage;
 import com.team.chat.common.protocol.ProtocolConstants;
 import com.team.chat.repository.memory.MemoryMessageRepository;
 import java.util.UUID;
@@ -44,5 +45,18 @@ class MessageServiceTest {
         service.savePrivate(forgedDelivered);
 
         assertFalse(repository.findById(forgedDelivered.getMessageId()).orElseThrow().delivered());
+    }
+
+    @Test
+    void savesGroupMessagesWithoutPretendingAllMembersReceivedThem() throws Exception {
+        MemoryMessageRepository repository = new MemoryMessageRepository();
+        MessageService service = new MessageService(repository);
+        GroupMessage message = new GroupMessage("alice", 7, "hello group");
+
+        service.saveGroup(message);
+
+        var saved = repository.findById(message.getMessageId()).orElseThrow();
+        assertEquals(7L, saved.groupId());
+        assertFalse(saved.delivered());
     }
 }

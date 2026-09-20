@@ -27,7 +27,9 @@ public final class MemoryGroupRepository implements GroupRepository {
         nextId = Math.max(nextId, id + 1);
         ChatGroup saved = entity.withId(id);
         groups.put(id, saved);
-        rolesByGroup.put(id, new HashMap<>());
+        Map<String, String> roles = new HashMap<>();
+        roles.put(saved.ownerUsername(), "OWNER");
+        rolesByGroup.put(id, roles);
         return saved;
     }
 
@@ -49,6 +51,11 @@ public final class MemoryGroupRepository implements GroupRepository {
         if (entity.id() == null || !groups.containsKey(entity.id())) {
             throw new DatabaseOperationException("Group does not exist: " + entity.id());
         }
+        ChatGroup previous = groups.get(entity.id());
+        if (!previous.ownerUsername().equals(entity.ownerUsername())
+                || previous.createdAt() != entity.createdAt()) {
+            throw new DatabaseOperationException("Group owner and creation time are immutable");
+        }
         groups.put(entity.id(), entity);
         return entity;
     }
@@ -62,14 +69,15 @@ public final class MemoryGroupRepository implements GroupRepository {
 
     @Override
     public synchronized List<String> findMembers(long groupId) throws DatabaseOperationException {
-        return roles(groupId).keySet().stream().sorted().toList();
+        Map<String, String> roles = rolesByGroup.get(groupId);
+        return roles == null ? List.of() : roles.keySet().stream().sorted().toList();
     }
 
     @Override
     public synchronized void addMember(long groupId, String username, String role)
             throws DatabaseOperationException {
         new GroupMember(groupId, username, role, System.currentTimeMillis());
-        roles(groupId).put(username, role);
+        roles(groupId).putIfAbsent(username, role);
     }
 
     @Override
@@ -81,7 +89,8 @@ public final class MemoryGroupRepository implements GroupRepository {
     @Override
     public synchronized boolean isMember(long groupId, String username)
             throws DatabaseOperationException {
-        return roles(groupId).containsKey(Objects.requireNonNull(username, "username"));
+        Map<String, String> roles = rolesByGroup.get(groupId);
+        return roles != null && roles.containsKey(Objects.requireNonNull(username, "username"));
     }
 
     private Map<String, String> roles(long groupId) throws DatabaseOperationException {
