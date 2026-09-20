@@ -2,6 +2,8 @@
 
 成员 C 新增群聊客户端：登录后点击右上角“群聊空间”，可演示群聊或按群 ID 打开真实会话。正式群聊路由与成员持久化仍待 A/B 接入；接口依赖与验证见 [群聊客户端交接](docs/client-group-chat.md)。
 
+本分支已合入 [A 的群聊处理器与测试](docs/group-chat-server.md)，生产入口仍为阶段 1；完整群聊待 B 的 JDBC 群仓储及 A 的正式接线。
+
 基于 JDK 17、Maven、Swing、TCP / UDP 和 SQLite JDBC 的课程设计项目。
 
 **当前联调分支：`feat/server-stage1-integration`。** 正式服务器已接入注册、登录、在线列表和持久化私聊。2026-09-20 两台 Windows 电脑在同一手机热点下完成阶段 1 核心多机验收，详见 [验收记录与下一步](docs/stage1-acceptance.md)。此结论不代表群聊、历史消息界面和文件传输已完成，也不代表代码已合入 main/develop。
@@ -36,7 +38,7 @@ Eclipse：File → Import → Maven → Existing Maven Projects，选择含 pom.
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts/maven.ps1
 ```
 
-脚本可使用 .tools/ 或已配置的 JAVA_HOME / PATH，结束后恢复环境变量。.tools/、运行数据库和接收文件不提交 Git，队友需自行准备工具。上次代码验证在 JDK 17 下 clean verify 共 96 项通过；此次文档更新未重跑代码测试。
+脚本可使用 .tools/ 或已配置的 JAVA_HOME / PATH，结束后恢复环境变量。.tools/、运行数据库和接收文件不提交 Git，队友需自行准备工具。本功能分支在 JDK 17 下 clean verify 共 103 项通过（含新增群聊测试 7 项）；群聊界面与多机人工验收尚待 B/C 接入。
 
 ## 分工与当前范围
 
@@ -53,6 +55,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/maven.ps1
 ## 文档与协作
 
 - [阶段 1 验收及下一阶段分工](docs/stage1-acceptance.md)
+- [群聊接入盘点与三人对接清单（待确认）](docs/group-chat-handoff.md)
 - [正式私聊：顺序、错误及持久化语义](docs/private-chat-integration.md)
 - [正式注册登录](docs/auth-integration.md)
 - [公共协议](docs/protocol-v1.md)
