@@ -41,6 +41,7 @@ public final class ChatWindow extends JFrame implements ClientEventListener {
     private final Map<String, String> drafts = new HashMap<>();
     private List<UserSummary> online = List.of();
     private ChatGateway gateway;
+    private GroupChatWindow groupWindow;
     private ClientConnectionState connectionState = ClientConnectionState.DISCONNECTED;
     private String currentUser, selected;
     private Runnable afterConnect;
@@ -111,7 +112,11 @@ public final class ChatWindow extends JFrame implements ClientEventListener {
         JPanel chat=panel(new BorderLayout(),BACKGROUND);
         JPanel top=panel(new BorderLayout(),SURFACE); top.setBorder(new EmptyBorder(24,30,20,30));
         JPanel heading=vertical(SURFACE); heading.add(conversationTitle); gap(heading,6); heading.add(conversationSubtitle); top.add(heading);
-        JButton info=button("使用说明",false); info.addActionListener(e->JOptionPane.showMessageDialog(this,"演示模式：模拟账号与消息，不连接服务器。\n真实连接：需先启动 A 的服务端。\n当前支持私聊界面；群聊与文件传输将在后续开放。\nEnter 发送，Shift+Enter 换行。\n真实模式的已提交不代表对端已收到。","关于紫笺",JOptionPane.INFORMATION_MESSAGE)); top.add(info,BorderLayout.EAST); chat.add(top,BorderLayout.NORTH);
+        JButton info=button("使用说明",false); info.addActionListener(e->JOptionPane.showMessageDialog(this,"演示模式：模拟账号与消息，不连接服务器。\n真实连接：需先启动 A 的服务端。\n右上方可打开群聊空间；真实群聊待服务端接入。\n文件传输尚未开放。\nEnter 发送，Shift+Enter 换行。\n真实模式的已提交不代表对端已收到。","关于紫笺",JOptionPane.INFORMATION_MESSAGE)); top.add(info,BorderLayout.EAST); chat.add(top,BorderLayout.NORTH);
+        JPanel headerActions=panel(new FlowLayout(FlowLayout.RIGHT,8,0),SURFACE);
+        JButton groupButton=button("群聊空间",false);
+        groupButton.addActionListener(e->{if(groupWindow!=null){groupWindow.setVisible(true);groupWindow.toFront();}});
+        headerActions.add(groupButton);headerActions.add(info);top.add(headerActions,BorderLayout.EAST);
         messages.setBorder(new EmptyBorder(26,30,20,30)); chat.add(messageScroll);
         JPanel bottom=panel(new BorderLayout(0,10),SURFACE); bottom.setBorder(new EmptyBorder(16,26,18,26));
         bottom.add(notice,BorderLayout.NORTH);
@@ -133,6 +138,7 @@ public final class ChatWindow extends JFrame implements ClientEventListener {
         if (!demo) {account.setText("");password.setText("");} else {account.setText("visitor");password.setText("demo");}
     }
     private void releaseGateway() {
+        if(groupWindow!=null){groupWindow.dispose();groupWindow=null;}
         if(gateway!=null){gateway.removeListener(this);try{gateway.logout();gateway.close();}catch(Exception ignored){} gateway=null;}
     }
     private void submitAuth(boolean registration) {
@@ -169,7 +175,7 @@ public final class ChatWindow extends JFrame implements ClientEventListener {
         if(next==ClientConnectionState.DISCONNECTED){finishAuth();sendBusy=false;send.setEnabled(false);}
     }
     public void onRegisterResult(ResultMessage result){finishAuth();loginNotice.setText(result.isSuccess()?"注册成功，请点击登录进入空间":result.getMessage());}
-    public void onLoginResult(ResultMessage result){finishAuth();if(!result.isSuccess()){loginNotice.setText(result.getMessage());return;}password.setText("");cards.show(root,"main");tell(demo?"演示模式：账号、伙伴与回复均为模拟数据":"已登录。发送成功仅代表请求已提交，送达状态等待服务端确认。",false);}
+    public void onLoginResult(ResultMessage result){finishAuth();if(!result.isSuccess()){loginNotice.setText(result.getMessage());return;}password.setText("");groupWindow=new GroupChatWindow(this,gateway,currentUser,demo);cards.show(root,"main");tell(demo?"演示模式：账号、伙伴与回复均为模拟数据":"已登录。发送成功仅代表请求已提交，送达状态等待服务端确认。",false);}
     public void onOnlineUsersChanged(List<UserSummary> users){online=List.copyOf(users);filterUsers();if(selected==null&&!people.isEmpty())userList.setSelectedIndex(0);refreshHeading();}
     private void filterUsers(){
         String term=search.getText().strip().toLowerCase(Locale.ROOT);String keep=selected;people.clear();
@@ -213,7 +219,7 @@ public final class ChatWindow extends JFrame implements ClientEventListener {
         }
         messages.add(Box.createVerticalGlue());messages.revalidate();messages.repaint();SwingUtilities.invokeLater(()->messageScroll.getVerticalScrollBar().setValue(messageScroll.getVerticalScrollBar().getMaximum()));
     }
-    public void onGroupMessage(GroupMessage message){tell("收到群消息；群聊界面将在后续阶段开放",false);}
+    public void onGroupMessage(GroupMessage message){if(groupWindow!=null&&!groupWindow.isVisible())tell("群 "+message.getGroupId()+" 有新消息，点击右上方群聊空间查看",false);}
     public void onFileRequest(FileMessage message){tell("收到文件请求；文件接收尚未开放，请通知发送者",true);}
     public void onFileProgress(String id,long done,long total){ }
     public void onError(ResultMessage error){finishAuth();sendBusy=false;refreshHeading();String text=error.getCode()==ErrorCode.UNSUPPORTED_MESSAGE?"服务器尚未接入此功能；可切换演示模式体验界面":error.getMessage();loginNotice.setText(text);tell(text,true);}
