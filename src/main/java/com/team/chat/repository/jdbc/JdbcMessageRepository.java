@@ -102,11 +102,22 @@ public final class JdbcMessageRepository implements MessageRepository {
     @Override
     public List<MessageRecord> findPrivateHistory(String userA, String userB, int limit)
             throws DatabaseOperationException {
+        return findPrivateHistory(userA, userB, limit, null, null);
+    }
+
+    @Override
+    public List<MessageRecord> findPrivateHistory(
+            String userA, String userB, int limit,
+            Long beforeTimestamp, String beforeMessageId)
+            throws DatabaseOperationException {
         requirePositive(limit);
         Objects.requireNonNull(userA, "userA");
         Objects.requireNonNull(userB, "userB");
+        requireCursor(beforeTimestamp, beforeMessageId);
+        boolean hasCursor = beforeTimestamp != null;
         String sql = "SELECT " + COLUMNS + " FROM (SELECT " + COLUMNS + " FROM message "
-                + "WHERE (sender = ? AND receiver = ?) OR (sender = ? AND receiver = ?) "
+                + "WHERE ((sender = ? AND receiver = ?) OR (sender = ? AND receiver = ?)) "
+                + (hasCursor ? "AND (sent_at < ? OR (sent_at = ? AND message_id < ?)) " : "")
                 + "ORDER BY sent_at DESC, message_id DESC LIMIT ?) "
                 + "ORDER BY sent_at, message_id";
         return query(sql, statement -> {
@@ -114,20 +125,43 @@ public final class JdbcMessageRepository implements MessageRepository {
             statement.setString(2, userB);
             statement.setString(3, userB);
             statement.setString(4, userA);
-            statement.setInt(5, limit);
+            int index = 5;
+            if (hasCursor) {
+                statement.setLong(index++, beforeTimestamp);
+                statement.setLong(index++, beforeTimestamp);
+                statement.setString(index++, beforeMessageId);
+            }
+            statement.setInt(index, limit);
         });
     }
 
     @Override
     public List<MessageRecord> findGroupHistory(long groupId, int limit)
             throws DatabaseOperationException {
+        return findGroupHistory(groupId, limit, null, null);
+    }
+
+    @Override
+    public List<MessageRecord> findGroupHistory(
+            long groupId, int limit, Long beforeTimestamp, String beforeMessageId)
+            throws DatabaseOperationException {
         requirePositive(limit);
+        requireCursor(beforeTimestamp, beforeMessageId);
+        boolean hasCursor = beforeTimestamp != null;
         String sql = "SELECT " + COLUMNS + " FROM (SELECT " + COLUMNS + " FROM message "
-                + "WHERE group_id = ? ORDER BY sent_at DESC, message_id DESC LIMIT ?) "
+                + "WHERE group_id = ? "
+                + (hasCursor ? "AND (sent_at < ? OR (sent_at = ? AND message_id < ?)) " : "")
+                + "ORDER BY sent_at DESC, message_id DESC LIMIT ?) "
                 + "ORDER BY sent_at, message_id";
         return query(sql, statement -> {
             statement.setLong(1, groupId);
-            statement.setInt(2, limit);
+            int index = 2;
+            if (hasCursor) {
+                statement.setLong(index++, beforeTimestamp);
+                statement.setLong(index++, beforeTimestamp);
+                statement.setString(index++, beforeMessageId);
+            }
+            statement.setInt(index, limit);
         });
     }
 
@@ -246,6 +280,15 @@ public final class JdbcMessageRepository implements MessageRepository {
 
     private static void requirePositive(int limit) {
         if (limit <= 0) throw new IllegalArgumentException("limit must be positive");
+    }
+
+    private static void requireCursor(Long beforeTimestamp, String beforeMessageId) {
+        if ((beforeTimestamp == null) != (beforeMessageId == null)) {
+            throw new IllegalArgumentException("cursor fields must both be present or absent");
+        }
+        if (beforeMessageId != null && beforeMessageId.isBlank()) {
+            throw new IllegalArgumentException("beforeMessageId must not be blank");
+        }
     }
 
     private static void rollback(Connection connection, SQLException original) {
