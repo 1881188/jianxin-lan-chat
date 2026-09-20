@@ -58,6 +58,19 @@ public final class MockChatGateway extends AbstractChatGateway {
             emit(l -> l.onPrivateMessage(reply));
         });
     }
+    public void sendGroup(long groupId, String content) {
+        if (groupId <= 0 || blank(content) || content.length() > 4000) {
+            error(ErrorCode.INVALID_REQUEST, "请选择有效群组，消息需为 1–4000 个字符"); return;
+        }
+        if (state != ClientConnectionState.AUTHENTICATED) { error(ErrorCode.NOT_AUTHENTICATED, "请先登录"); return; }
+        if (groupId != 1 && groupId != 2) { error(ErrorCode.INVALID_REQUEST, "演示模式仅提供群 1 和群 2"); return; }
+        var message = new GroupMessage(username, groupId, content);
+        later(120, () -> emit(l -> l.onGroupMessage(message)));
+        later(450, () -> {
+            var reply = new GroupMessage("zhangsan", groupId, "收到，我们在这个群里继续交流吧。");
+            emit(l -> l.onGroupMessage(reply));
+        });
+    }
     public void simulateDisconnect() { disconnect(new IOException("模拟连接中断")); }
     private synchronized void disconnect(Throwable cause) {
         generation++; authPending = false; username = null; transition(ClientConnectionState.DISCONNECTED); emit(l -> l.onDisconnected(cause));

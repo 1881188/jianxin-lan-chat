@@ -160,6 +160,20 @@ public final class ChatClient extends AbstractChatGateway {
             if (sendNow(message, generation)) emit(l -> l.onPrivateMessageSent(message));
         });
     }
+    public void sendGroup(long groupId, String content) {
+        if (groupId <= 0 || blank(content) || content.length() > 4000) {
+            error(ErrorCode.INVALID_REQUEST, "请选择有效群组，消息需为 1–4000 个字符");
+            return;
+        }
+        enqueue(() -> {
+            if (state != ClientConnectionState.AUTHENTICATED) {
+                error(ErrorCode.NOT_AUTHENTICATED, "请先登录");
+                return;
+            }
+            // Display only the server echo: a socket write is not group delivery.
+            sendNow(new GroupMessage(username, groupId, content), generation);
+        });
+    }
     private boolean sendNow(ChatMessage message, long epoch) {
         ObjectOutputStream stream;
         synchronized (guard) { if (!current(epoch)) return false; stream = output; }

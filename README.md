@@ -1,6 +1,8 @@
 # Java 局域网聊天系统
 
-> 此功能分支新增 [A 的群聊处理器与测试](docs/group-chat-server.md)，生产入口仍为阶段 1；完整群聊待 B/C 接入。
+成员 C 新增群聊客户端：登录后点击右上角“群聊空间”，可演示群聊或按群 ID 打开真实会话。正式群聊路由与成员持久化仍待 A/B 接入；接口依赖与验证见 [群聊客户端交接](docs/client-group-chat.md)。
+
+本分支已合入 [A 的群聊处理器与测试](docs/group-chat-server.md)，生产入口仍为阶段 1；完整群聊待 B 的 JDBC 群仓储及 A 的正式接线。
 
 基于 JDK 17、Maven、Swing、TCP / UDP 和 SQLite JDBC 的课程设计项目。
 
