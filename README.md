@@ -1,3 +1,9 @@
+> 下一阶段：[文件传输契约与 A/B/C 任务清单](docs/file-transfer-contract.md)。当前为设计草案，文件功能尚未实现。
+
+# 当前历史查询整合版
+
+A/B/C 已整合至 `codex/history-integration`。按 [Eclipse 及多机验收步骤](docs/history-integration.md) 查询原数据库中的私聊与群聊记录；真实界面人工验收待执行。下文保留各阶段说明，以本条整合状态为准。
+
 # Java 局域网聊天系统
 
 > 历史查询客户端已在 `feat/client-history` 接入 A/B 正式服务器（基线 `aeda434`）：私聊与群聊均可“查看历史 / 加载更早”，详见 [C 历史查询交接](docs/client-history.md)。本机验证不代表跨电脑验收或已合入主分支。

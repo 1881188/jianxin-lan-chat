@@ -14,10 +14,17 @@ public final class FileMessage extends ChatMessage {
     private final int chunkIndex;
     private final byte[] data;
 
-    /** Metadata and state-machine semantics will be finalized before stage 4. */
+    /** Wire DTO; handlers must additionally call FileTransferPolicy.validate. */
     public FileMessage(MessageType type, String sender, String receiver, String transferId,
                        String fileName, long fileSize, String fileHash, int chunkIndex, byte[] data) {
-        super(type, sender);
+        this(UUID.randomUUID().toString(), type, sender, System.currentTimeMillis(),
+                ProtocolConstants.PROTOCOL_VERSION, receiver, transferId, fileName, fileSize, fileHash, chunkIndex, data);
+    }
+
+    public FileMessage(String messageId, MessageType type, String sender, long timestamp, int protocolVersion,
+                       String receiver, String transferId, String fileName, long fileSize,
+                       String fileHash, int chunkIndex, byte[] data) {
+        super(messageId, type, sender, timestamp, protocolVersion);
         if (!EnumSet.of(MessageType.FILE_REQUEST, MessageType.FILE_ACCEPT, MessageType.FILE_REJECT,
                 MessageType.FILE_DATA, MessageType.FILE_COMPLETE).contains(type)) {
             throw new IllegalArgumentException("Not a file message type");
@@ -35,6 +42,11 @@ public final class FileMessage extends ChatMessage {
         this.fileHash = Objects.requireNonNull(fileHash, "fileHash");
         this.chunkIndex = chunkIndex;
         this.data = data.clone();
+    }
+
+    public FileMessage withSender(String authenticatedSender) {
+        return new FileMessage(getMessageId(), getType(), authenticatedSender, getTimestamp(), getProtocolVersion(),
+                receiver, transferId, fileName, fileSize, fileHash, chunkIndex, data);
     }
 
     public String getReceiver() { return receiver; }
