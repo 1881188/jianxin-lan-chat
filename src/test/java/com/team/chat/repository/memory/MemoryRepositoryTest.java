@@ -1,6 +1,7 @@
 package com.team.chat.repository.memory;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -28,9 +29,12 @@ class MemoryRepositoryTest {
         MemoryGroupRepository repository = new MemoryGroupRepository();
         ChatGroup group = repository.save(new ChatGroup(null, "Study", "alice", 1));
         repository.addMember(group.id(), "bob", "MEMBER");
-        repository.addMember(group.id(), "alice", "OWNER");
+        repository.addMember(group.id(), "alice", "MEMBER");
 
         assertEquals(List.of("alice", "bob"), repository.findMembers(group.id()));
+        assertTrue(repository.isMember(group.id(), "alice"));
+        assertEquals(List.of(), repository.findMembers(999));
+        assertFalse(repository.isMember(999, "alice"));
     }
 
     @Test
