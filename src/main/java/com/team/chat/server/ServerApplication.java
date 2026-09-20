@@ -33,6 +33,9 @@ public final class ServerApplication {
         router.register(MessageType.GROUP_CHAT, GroupMessage.class,
                 new GroupMessageHandler(sessions, new JdbcGroupRepository(database),
                         new MessageService(new JdbcMessageRepository(database))));
+        router.register(MessageType.HISTORY_REQUEST, HistoryRequestMessage.class,
+                new HistoryMessageHandler(new HistoryService(new JdbcMessageRepository(database),
+                        new GroupService(new JdbcGroupRepository(database), new JdbcUserRepository(database)))));
         router.register(MessageType.HEARTBEAT, SystemMessage.class, (session, message) -> {
             try { session.send(new SystemMessage(MessageType.HEARTBEAT, ProtocolConstants.SERVER_SENDER)); }
             catch (IOException failure) { throw new NetworkException("Heartbeat response failed", failure); }

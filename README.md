@@ -1,6 +1,6 @@
 # Java 局域网聊天系统
 
-> 历史查询协议开发分支：`codex/history-protocol`。[公共 DTO 与 B/C 接入说明](docs/history-protocol.md)已提供，数据库查询处理器及历史界面尚待接入。
+> 历史查询服务端已接入：`codex/history-server-integration`，详见 [A/B 整合与 C 接入说明](docs/history-server-integration.md)。客户端历史窗口仍待 C 交付。
 
 正式群聊已整合 A 的处理器、B 的 SQLite 群成员与 C 的群聊界面。请从 **codex/group-chat-integration** 获取整合版，按 [Eclipse 群聊初始化与验收说明](docs/group-chat-integration.md) 操作；群聊核心人工流程已由用户验证，补项与证据边界见整合说明。
 

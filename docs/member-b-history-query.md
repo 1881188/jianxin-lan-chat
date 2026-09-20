@@ -1,5 +1,7 @@
 # 成员 B：历史消息分页业务交接
 
+> 后续状态：A/B 正式服务端已整合，见 [历史服务端接入](history-server-integration.md)。下文保留原交接时状态。
+
 分支：`feat/history-service`
 
 ## 已完成

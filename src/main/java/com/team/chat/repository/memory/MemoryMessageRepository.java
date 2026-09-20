@@ -73,7 +73,7 @@ public final class MemoryMessageRepository implements MessageRepository {
         Objects.requireNonNull(userB, "userB");
         requireCursor(beforeTimestamp, beforeMessageId);
         return latest(messages.values().stream()
-                .filter(message -> isConversation(message, userA, userB))
+                .filter(message -> "PRIVATE_CHAT".equals(message.type()) && isConversation(message, userA, userB))
                 .filter(message -> isBefore(message, beforeTimestamp, beforeMessageId))
                 .sorted(CHRONOLOGICAL)
                 .toList(), limit);
@@ -90,7 +90,7 @@ public final class MemoryMessageRepository implements MessageRepository {
         requirePositive(limit);
         requireCursor(beforeTimestamp, beforeMessageId);
         return latest(messages.values().stream()
-                .filter(message -> Objects.equals(message.groupId(), groupId))
+                .filter(message -> "GROUP_CHAT".equals(message.type()) && Objects.equals(message.groupId(), groupId))
                 .filter(message -> isBefore(message, beforeTimestamp, beforeMessageId))
                 .sorted(CHRONOLOGICAL)
                 .toList(), limit);

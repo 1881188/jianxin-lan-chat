@@ -28,8 +28,8 @@ public final class ServerMain {
                 server.start();
                 System.out.println("TCP listening on " + (address == null ? "0.0.0.0" : address.getHostAddress()) + ":" + server.tcpPort());
                 System.out.println("UDP discovery listening on port " + server.udpPort());
-                System.out.println("Handlers ready: REGISTER, LOGIN, PRIVATE_CHAT, GROUP_CHAT, HEARTBEAT, LOGOUT. Press Ctrl+C to stop.");
-                System.out.println("Registration, login, persistent private chat and group chat are ready.");
+                System.out.println("Handlers ready: REGISTER, LOGIN, PRIVATE_CHAT, GROUP_CHAT, HISTORY_REQUEST, HEARTBEAT, LOGOUT. Press Ctrl+C to stop.");
+                System.out.println("Registration, login, persistent private/group chat and history queries are ready.");
                 System.out.println("Fixed test group: register alice_test, bob_test, carol_test, then run FixedGroupSetupMain once to print the actual group ID.");
                 server.awaitShutdown();
             } finally {

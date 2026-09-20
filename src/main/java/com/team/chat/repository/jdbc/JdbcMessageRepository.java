@@ -116,7 +116,7 @@ public final class JdbcMessageRepository implements MessageRepository {
         requireCursor(beforeTimestamp, beforeMessageId);
         boolean hasCursor = beforeTimestamp != null;
         String sql = "SELECT " + COLUMNS + " FROM (SELECT " + COLUMNS + " FROM message "
-                + "WHERE ((sender = ? AND receiver = ?) OR (sender = ? AND receiver = ?)) "
+                + "WHERE type = 'PRIVATE_CHAT' AND ((sender = ? AND receiver = ?) OR (sender = ? AND receiver = ?)) "
                 + (hasCursor ? "AND (sent_at < ? OR (sent_at = ? AND message_id < ?)) " : "")
                 + "ORDER BY sent_at DESC, message_id DESC LIMIT ?) "
                 + "ORDER BY sent_at, message_id";
@@ -149,7 +149,7 @@ public final class JdbcMessageRepository implements MessageRepository {
         requireCursor(beforeTimestamp, beforeMessageId);
         boolean hasCursor = beforeTimestamp != null;
         String sql = "SELECT " + COLUMNS + " FROM (SELECT " + COLUMNS + " FROM message "
-                + "WHERE group_id = ? "
+                + "WHERE type = 'GROUP_CHAT' AND group_id = ? "
                 + (hasCursor ? "AND (sent_at < ? OR (sent_at = ? AND message_id < ?)) " : "")
                 + "ORDER BY sent_at DESC, message_id DESC LIMIT ?) "
                 + "ORDER BY sent_at, message_id";
