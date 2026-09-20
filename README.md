@@ -1,6 +1,6 @@
 # Java 局域网聊天系统
 
-正式群聊已整合 A 的处理器、B 的 SQLite 群成员与 C 的群聊界面。请从 **codex/group-chat-integration** 获取整合版，按 [Eclipse 群聊初始化与验收说明](docs/group-chat-integration.md) 操作；群聊多机人工验收仍待执行。
+正式群聊已整合 A 的处理器、B 的 SQLite 群成员与 C 的群聊界面。请从 **codex/group-chat-integration** 获取整合版，按 [Eclipse 群聊初始化与验收说明](docs/group-chat-integration.md) 操作；群聊核心人工流程已由用户验证，补项与证据边界见整合说明。
 
 基于 JDK 17、Maven、Swing、TCP / UDP 和 SQLite JDBC 的课程设计项目。
 
@@ -36,7 +36,7 @@ Eclipse：File → Import → Maven → Existing Maven Projects，选择含 pom.
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts/maven.ps1
 ```
 
-脚本可使用 .tools/ 或已配置的 JAVA_HOME / PATH，结束后恢复环境变量。.tools/、运行数据库和接收文件不提交 Git，队友需自行准备工具。本次 JDK 17 / clean verify 共 117 项测试通过。自动化测试及本次整合范围见 [正式群聊整合说明](docs/group-chat-integration.md)；多机群聊人工验收尚待执行。
+脚本可使用 .tools/ 或已配置的 JAVA_HOME / PATH，结束后恢复环境变量。.tools/、运行数据库和接收文件不提交 Git，队友需自行准备工具。本次 JDK 17 / clean verify 共 117 项测试通过。自动化测试及本次整合范围见 [正式群聊整合说明](docs/group-chat-integration.md)；群聊人工验收结果见整合说明。
 
 ## 分工与当前范围
 
@@ -51,6 +51,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/maven.ps1
 私聊先保存再向在线接收者写出，成功更新数据库后给发送者回显。界面“服务端标记已送达”不代表已读或客户端应用层确认。离线接收者当前不入库、不自动补发；客户端只显示当前会话消息，重启不会加载数据库历史。
 
 ## 文档与协作
+
+- [历史查询接口草案与三人分工](docs/history-query-contract-draft.md)
 
 - [阶段 1 验收及下一阶段分工](docs/stage1-acceptance.md)
 - [群聊接入盘点与三人对接清单（待确认）](docs/group-chat-handoff.md)
