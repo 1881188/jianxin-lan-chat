@@ -198,6 +198,83 @@ public final class JdbcMessageRepository implements MessageRepository {
     }
 
     @Override
+    public void createFileTransfer(MessageRecord message, FileRecord file)
+            throws DatabaseOperationException {
+        Objects.requireNonNull(message, "message");
+        Objects.requireNonNull(file, "file");
+        if (!message.messageId().equals(file.messageId())) {
+            throw new IllegalArgumentException("file record must reference the request message");
+        }
+        try (Connection connection = databaseManager.openConnection()) {
+            connection.setAutoCommit(false);
+            try (PreparedStatement messageStatement = connection.prepareStatement(
+                    "INSERT INTO message (" + COLUMNS + ") VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
+                 PreparedStatement fileStatement = connection.prepareStatement(
+                    "INSERT INTO file_record (transfer_id, message_id, file_name, file_size, "
+                            + "file_hash, storage_path, status) VALUES (?, ?, ?, ?, ?, ?, ?)")) {
+                bindMessage(messageStatement, message);
+                bindFile(fileStatement, file);
+                messageStatement.executeUpdate();
+                fileStatement.executeUpdate();
+                connection.commit();
+            } catch (SQLException exception) {
+                rollback(connection, exception);
+                throw failure("create file transfer " + file.transferId(), exception);
+            }
+        } catch (SQLException exception) {
+            throw failure("close file transfer transaction", exception);
+        }
+    }
+
+    @Override
+    public Optional<FileRecord> findFileRecord(String transferId)
+            throws DatabaseOperationException {
+        Objects.requireNonNull(transferId, "transferId");
+        String sql = "SELECT transfer_id, message_id, file_name, file_size, file_hash, "
+                + "storage_path, status FROM file_record WHERE transfer_id = ?";
+        try (Connection connection = databaseManager.openConnection();
+             PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setString(1, transferId);
+            try (ResultSet result = statement.executeQuery()) {
+                return result.next() ? Optional.of(mapFile(result)) : Optional.empty();
+            }
+        } catch (SQLException exception) {
+            throw failure("find file transfer " + transferId, exception);
+        }
+    }
+
+    @Override
+    public boolean transitionFileStatus(
+            String transferId, String expectedStatus, String nextStatus)
+            throws DatabaseOperationException {
+        Objects.requireNonNull(transferId, "transferId");
+        Objects.requireNonNull(expectedStatus, "expectedStatus");
+        Objects.requireNonNull(nextStatus, "nextStatus");
+        String sql = "UPDATE file_record SET status = ? WHERE transfer_id = ? AND status = ?";
+        try (Connection connection = databaseManager.openConnection();
+             PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setString(1, nextStatus);
+            statement.setString(2, transferId);
+            statement.setString(3, expectedStatus);
+            return statement.executeUpdate() == 1;
+        } catch (SQLException exception) {
+            throw failure("transition file transfer " + transferId, exception);
+        }
+    }
+
+    @Override
+    public int failIncompleteFileTransfers() throws DatabaseOperationException {
+        String sql = "UPDATE file_record SET status = 'FAILED' "
+                + "WHERE status IN ('REQUESTED', 'TRANSFERRING', 'VERIFYING')";
+        try (Connection connection = databaseManager.openConnection();
+             PreparedStatement statement = connection.prepareStatement(sql)) {
+            return statement.executeUpdate();
+        } catch (SQLException exception) {
+            throw failure("fail incomplete file transfers", exception);
+        }
+    }
+
+    @Override
     public void saveFileRecord(FileRecord file) throws DatabaseOperationException {
         Objects.requireNonNull(file, "file");
         String sql = "INSERT INTO file_record "
@@ -205,13 +282,7 @@ public final class JdbcMessageRepository implements MessageRepository {
                 + "VALUES (?, ?, ?, ?, ?, ?, ?)";
         try (Connection connection = databaseManager.openConnection();
              PreparedStatement statement = connection.prepareStatement(sql)) {
-            statement.setString(1, file.transferId());
-            statement.setString(2, file.messageId());
-            statement.setString(3, file.fileName());
-            statement.setLong(4, file.fileSize());
-            statement.setString(5, file.fileHash());
-            statement.setString(6, file.storagePath());
-            statement.setString(7, file.status());
+            bindFile(statement, file);
             statement.executeUpdate();
         } catch (SQLException exception) {
             throw failure("save file transfer " + file.transferId(), exception);
@@ -264,6 +335,17 @@ public final class JdbcMessageRepository implements MessageRepository {
         statement.setInt(8, message.delivered() ? 1 : 0);
     }
 
+    private static void bindFile(PreparedStatement statement, FileRecord file)
+            throws SQLException {
+        statement.setString(1, file.transferId());
+        statement.setString(2, file.messageId());
+        statement.setString(3, file.fileName());
+        statement.setLong(4, file.fileSize());
+        statement.setString(5, file.fileHash());
+        statement.setString(6, file.storagePath());
+        statement.setString(7, file.status());
+    }
+
     private static MessageRecord map(ResultSet result) throws SQLException {
         long groupIdValue = result.getLong("group_id");
         Long groupId = result.wasNull() ? null : groupIdValue;
@@ -276,6 +358,14 @@ public final class JdbcMessageRepository implements MessageRepository {
                 result.getString("content"),
                 result.getLong("sent_at"),
                 result.getInt("delivered") != 0);
+    }
+
+    private static FileRecord mapFile(ResultSet result) throws SQLException {
+        return new FileRecord(
+                result.getString("transfer_id"), result.getString("message_id"),
+                result.getString("file_name"), result.getLong("file_size"),
+                result.getString("file_hash"), result.getString("storage_path"),
+                result.getString("status"));
     }
 
     private static void requirePositive(int limit) {

@@ -119,6 +119,51 @@ public final class MemoryMessageRepository implements MessageRepository {
     }
 
     @Override
+    public synchronized void createFileTransfer(MessageRecord message, FileRecord file)
+            throws DatabaseOperationException {
+        Objects.requireNonNull(message, "message");
+        Objects.requireNonNull(file, "file");
+        if (!message.messageId().equals(file.messageId())) {
+            throw new IllegalArgumentException("file record must reference the request message");
+        }
+        if (messages.containsKey(message.messageId()) || files.containsKey(file.transferId())
+                || files.values().stream().anyMatch(existing -> existing.messageId().equals(file.messageId()))) {
+            throw new DatabaseOperationException("File transfer already exists");
+        }
+        messages.put(message.messageId(), message);
+        files.put(file.transferId(), file);
+    }
+
+    @Override
+    public synchronized Optional<FileRecord> findFileRecord(String transferId) {
+        return Optional.ofNullable(files.get(Objects.requireNonNull(transferId, "transferId")));
+    }
+
+    @Override
+    public synchronized boolean transitionFileStatus(
+            String transferId, String expectedStatus, String nextStatus) {
+        Objects.requireNonNull(transferId, "transferId");
+        Objects.requireNonNull(expectedStatus, "expectedStatus");
+        Objects.requireNonNull(nextStatus, "nextStatus");
+        FileRecord file = files.get(transferId);
+        if (file == null || !file.status().equals(expectedStatus)) return false;
+        files.put(transferId, withStatus(file, nextStatus));
+        return true;
+    }
+
+    @Override
+    public synchronized int failIncompleteFileTransfers() {
+        int changed = 0;
+        for (Map.Entry<String, FileRecord> entry : files.entrySet()) {
+            if (isIncomplete(entry.getValue().status())) {
+                entry.setValue(withStatus(entry.getValue(), "FAILED"));
+                changed++;
+            }
+        }
+        return changed;
+    }
+
+    @Override
     public synchronized void saveFileRecord(FileRecord file) throws DatabaseOperationException {
         Objects.requireNonNull(file, "file");
         if (!messages.containsKey(file.messageId())) {
@@ -138,9 +183,17 @@ public final class MemoryMessageRepository implements MessageRepository {
         Objects.requireNonNull(status, "status");
         FileRecord file = files.get(transferId);
         if (file == null) throw new DatabaseOperationException("File transfer does not exist: " + transferId);
-        files.put(transferId, new FileRecord(
-                file.transferId(), file.messageId(), file.fileName(), file.fileSize(), file.fileHash(),
-                file.storagePath(), status));
+        files.put(transferId, withStatus(file, status));
+    }
+
+    private static FileRecord withStatus(FileRecord file, String status) {
+        return new FileRecord(file.transferId(), file.messageId(), file.fileName(), file.fileSize(),
+                file.fileHash(), file.storagePath(), status);
+    }
+
+    private static boolean isIncomplete(String status) {
+        return status.equals("REQUESTED") || status.equals("TRANSFERRING")
+                || status.equals("VERIFYING");
     }
 
     private static boolean isConversation(MessageRecord message, String userA, String userB) {
