@@ -37,6 +37,8 @@ public interface ChatGateway extends AutoCloseable {
 
     void rejectFile(String transferId);
 
+    default void cancelFile(String transferId) { }
+
     /** 发起退出；关闭窗口时还应调用继承自 AutoCloseable 的 close。 */
     void logout();
 

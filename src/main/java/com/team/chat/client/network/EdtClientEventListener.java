@@ -15,6 +15,10 @@ import javax.swing.SwingUtilities;
  * 监听器注册/移除和网关生命周期由未来的网关实现负责。
  */
 public final class EdtClientEventListener implements ClientEventListener {
+    @Override public void onFileTransferUpdated(com.team.chat.client.file.FileTransferUpdate update) {
+        Objects.requireNonNull(update);
+        SwingUtilities.invokeLater(() -> delegate.onFileTransferUpdated(update));
+    }
     private final ClientEventListener delegate;
 
     public EdtClientEventListener(ClientEventListener delegate) {

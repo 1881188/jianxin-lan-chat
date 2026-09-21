@@ -9,6 +9,20 @@ import static org.junit.jupiter.api.Assertions.*;
 final class ClientProbe implements ClientEventListener {
     record Event(String type, Object value, boolean edt) {}
     final BlockingQueue<Event> events = new LinkedBlockingQueue<>();
+    final BlockingQueue<com.team.chat.client.file.FileTransferUpdate> fileUpdates = new LinkedBlockingQueue<>();
+    public void onFileTransferUpdated(com.team.chat.client.file.FileTransferUpdate update) {
+        assertTrue(SwingUtilities.isEventDispatchThread()); fileUpdates.add(update);
+    }
+    com.team.chat.client.file.FileTransferUpdate awaitFile(com.team.chat.client.file.FileTransferUpdate.Phase phase) throws InterruptedException {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        while (System.nanoTime() < deadline) {
+            var value = fileUpdates.poll(Math.max(1, deadline - System.nanoTime()), TimeUnit.NANOSECONDS);
+            if (value == null) break;
+            if (value.phase() == phase) return value;
+            if (value.phase().terminal()) fail("Unexpected terminal file event: " + value);
+        }
+        fail("Missing file phase: " + phase); return null;
+    }
     private void add(String type,Object value){events.add(new Event(type,value,SwingUtilities.isEventDispatchThread()));}
     Event await(String type) throws InterruptedException {
         long deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(8);
