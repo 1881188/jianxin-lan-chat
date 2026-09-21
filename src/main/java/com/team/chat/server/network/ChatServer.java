@@ -37,6 +37,15 @@ public final class ChatServer implements AutoCloseable {
     private ServerSocket listener;
     private UdpDiscoveryServer discovery;
     private Thread acceptThread;
+    private com.team.chat.server.transfer.FileTransferCoordinator fileTransfers;
+
+    /** Attach before start; the server owns the coordinator lifecycle. */
+    public void attachFileTransfers(com.team.chat.server.transfer.FileTransferCoordinator coordinator) {
+        synchronized (lifecycleLock) {
+            if (started || closed || fileTransfers != null) throw new IllegalStateException("Cannot attach file transfers");
+            fileTransfers = Objects.requireNonNull(coordinator);
+        }
+    }
 
     public ChatServer(MessageRouter router, SessionManager sessions) {
         this(null, ProtocolConstants.TCP_PORT, ProtocolConstants.UDP_PORT, 32, 5_000, router, sessions);
@@ -232,6 +241,7 @@ public final class ChatServer implements AutoCloseable {
         if (discovery != null) discovery.close();
         sockets.forEach(ChatServer::closeSocket);
         connections.forEach(ClientSession::close);
+        if (fileTransfers != null) fileTransfers.close();
         workers.shutdownNow();
         broadcasts.shutdownNow();
         stopped.countDown();
@@ -248,6 +258,7 @@ public final class ChatServer implements AutoCloseable {
         long deadline = System.nanoTime() + unit.toNanos(timeout);
         if (!workers.awaitTermination(Math.max(0, deadline - System.nanoTime()), TimeUnit.NANOSECONDS)) return false;
         if (!broadcasts.awaitTermination(Math.max(0, deadline - System.nanoTime()), TimeUnit.NANOSECONDS)) return false;
+        if (fileTransfers != null && !fileTransfers.awaitTermination(Math.max(0, deadline - System.nanoTime()), TimeUnit.NANOSECONDS)) return false;
         Thread accept = acceptThread;
         if (accept != null && accept != Thread.currentThread()) {
             long millis = TimeUnit.NANOSECONDS.toMillis(Math.max(0, deadline - System.nanoTime()));

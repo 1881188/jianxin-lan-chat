@@ -114,7 +114,7 @@ public final class ChatWindow extends JFrame implements ClientEventListener {
         JPanel chat=panel(new BorderLayout(),BACKGROUND);
         JPanel top=panel(new BorderLayout(),SURFACE); top.setBorder(new EmptyBorder(24,30,20,30));
         JPanel heading=vertical(SURFACE); heading.add(conversationTitle); gap(heading,6); heading.add(conversationSubtitle); top.add(heading);
-        JButton info=button("使用说明",false); info.addActionListener(e->JOptionPane.showMessageDialog(this,"演示模式：模拟账号与消息，不连接服务器。\n真实连接：需使用支持历史协议的整合版服务器。\n私聊或群聊中点击查看历史，可继续加载更早记录。\n历史记录不代表已读，文件传输尚未开放。\nEnter 发送，Shift+Enter 换行。\n真实模式的已提交不代表对端已收到。","关于紫笺",JOptionPane.INFORMATION_MESSAGE)); top.add(info,BorderLayout.EAST); chat.add(top,BorderLayout.NORTH);
+        JButton info=button("使用说明",false); info.addActionListener(e->JOptionPane.showMessageDialog(this,"演示模式：模拟账号与消息，不连接服务器。\n真实连接：请使用同一整合版本的服务器。\n私聊或群聊中点击查看历史，可继续加载更早记录。\n历史记录不代表已读。真实模式可点击文件传输，双方完成确认后才表示成功。\nEnter 发送，Shift+Enter 换行。\n真实模式的已提交不代表对端已收到。","关于紫笺",JOptionPane.INFORMATION_MESSAGE)); top.add(info,BorderLayout.EAST); chat.add(top,BorderLayout.NORTH);
         JPanel headerActions=panel(new FlowLayout(FlowLayout.RIGHT,8,0),SURFACE);
         JButton groupButton=button("群聊空间",false);
         groupButton.addActionListener(e->{if(groupWindow!=null){groupWindow.setVisible(true);groupWindow.toFront();}});

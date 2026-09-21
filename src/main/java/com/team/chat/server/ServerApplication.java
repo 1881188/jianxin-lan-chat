@@ -41,6 +41,18 @@ public final class ServerApplication {
             catch (IOException failure) { throw new NetworkException("Heartbeat response failed", failure); }
         });
         router.register(MessageType.LOGOUT, SystemMessage.class, (session, message) -> session.close());
+        var files = new FileTransferService(new JdbcMessageRepository(database));
+        files.failIncompleteTransfers();
+        var coordinator = new com.team.chat.server.transfer.FileTransferCoordinator(sessions,
+                new com.team.chat.server.transfer.FileTransferStore() {
+                    public void create(FileMessage request) throws DatabaseOperationException { files.create(request); }
+                    public boolean transition(String id, FileTransferStatus expected, FileTransferStatus next)
+                            throws DatabaseOperationException { return files.transition(id, expected, next); }
+                });
+        try {
+            server.attachFileTransfers(coordinator);
+            coordinator.register(router);
+        } catch (RuntimeException failure) { coordinator.close(); server.close(); throw failure; }
         return server;
     }
 }

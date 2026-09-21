@@ -207,6 +207,12 @@ public final class FileTransferCoordinator implements AutoCloseable {
         cleanup.shutdownNow();
         watchdog.shutdown();
     }
+    public boolean awaitTermination(long timeout, TimeUnit unit) throws InterruptedException {
+        long deadline = System.nanoTime() + unit.toNanos(timeout);
+        return sweeper.awaitTermination(Math.max(0, deadline - System.nanoTime()), TimeUnit.NANOSECONDS)
+                && cleanup.awaitTermination(Math.max(0, deadline - System.nanoTime()), TimeUnit.NANOSECONDS)
+                && watchdog.awaitTermination(Math.max(0, deadline - System.nanoTime()), TimeUnit.NANOSECONDS);
+    }
     private static final class StorageFailure extends Exception {
         private static final long serialVersionUID = 1L;
         StorageFailure(Exception cause) { super(cause); }
