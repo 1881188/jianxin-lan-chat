@@ -3,17 +3,29 @@ package com.team.chat.client.network;
 import com.team.chat.common.model.*;
 import com.team.chat.common.protocol.*;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.List;
+import java.util.UUID;
 import java.util.concurrent.*;
 
 /** Explicit demonstration mode. Never contacts a server or persists credentials. */
 public final class MockChatGateway extends AbstractChatGateway {
+    private final java.util.Set<String> sampleMessageIds=ConcurrentHashMap.newKeySet();
+    /** Preloaded demonstration history should not create unread notifications. */
+    public boolean isSampleMessage(String messageId){return sampleMessageIds.contains(messageId);}
+    private final boolean referenceDemo;
     private final ScheduledExecutorService timer = Executors.newSingleThreadScheduledExecutor(r -> new Thread(r, "chat-demo"));
     private volatile long generation;
     private volatile boolean rejectLogin;
     private boolean authPending;
     private final HistoryRequests historyRequests = new HistoryRequests();
     private final long historyTime = System.currentTimeMillis() - TimeUnit.DAYS.toMillis(2);
+    /** The default mock retains the original fixture without preloaded conversations. */
+    public MockChatGateway() { this(false); }
+    /** Opt-in local reference preview; these DTOs are never sent to a server. */
+    public MockChatGateway(boolean referenceDemo) { this.referenceDemo = referenceDemo; }
     public void setRejectLogin(boolean value) { rejectLogin = value; }
     private void later(long delay, Runnable work) {
         long epoch = generation;
@@ -45,10 +57,44 @@ public final class MockChatGateway extends AbstractChatGateway {
             }
             username = user; transition(ClientConnectionState.AUTHENTICATED);
             emit(l -> l.onLoginResult(new ResultMessage(MessageType.LOGIN_RESULT, true, ErrorCode.OK, "演示登录成功")));
-            var users = List.of(new UserSummary(user, "我", "ONLINE"), new UserSummary("zhangsan", "张三", "ONLINE"),
-                    new UserSummary("lisi", "李四", "ONLINE"), new UserSummary("wangwu", "王五", "BUSY"));
+            var users = referenceDemo
+                    ? List.of(new UserSummary("zhangsan", "林溪", "ONLINE"), new UserSummary("lisi", "夏禾", "ONLINE"),
+                            new UserSummary("wangwu", "陆野", "ONLINE"), new UserSummary("zhigeng", "知更", "ONLINE"))
+                    : List.of(new UserSummary(user, "我", "ONLINE"), new UserSummary("zhangsan", "张三", "ONLINE"),
+                            new UserSummary("lisi", "李四", "ONLINE"), new UserSummary("wangwu", "王五", "BUSY"));
             emit(l -> l.onOnlineUsersChanged(users));
+            if (referenceDemo) seedReferenceConversation(user);
         });
+    }
+    /** Called within the single login timer task; emit preserves FIFO delivery on Swing EDT. */
+    private void seedReferenceConversation(String user) {
+        LocalDate today = LocalDate.now();
+        ZoneId zone = ZoneId.systemDefault();
+        long firstTime = today.atTime(10, 24).atZone(zone).toInstant().toEpochMilli();
+        var messages = List.of(
+                referenceMessage(user, 0, "zhangsan", user, "周末一起去看展吗？", firstTime),
+                referenceMessage(user, 1, user, "zhangsan", "好呀！看完还可以散散步。", firstTime + 60_000),
+                referenceMessage(user, 2, "zhangsan", user, "那就这么说定啦。", firstTime + 120_000),
+                referenceMessage(user, 3, "zhangsan", user,
+                        com.team.chat.client.sticker.StickerCatalog.GREETING.token(), firstTime + 130_000),
+                referenceMessage(user, 4, "lisi", user, "这张好美！",
+                        today.minusDays(1).atTime(18, 42).atZone(zone).toInstant().toEpochMilli()),
+                referenceMessage(user, 5, "wangwu", user, "我也这么觉得",
+                        today.minusDays(2).atTime(15, 30).atZone(zone).toInstant().toEpochMilli()),
+                referenceMessage(user, 6, "zhigeng", user, "已经发你啦",
+                        today.minusDays(3).atTime(9, 15).atZone(zone).toInstant().toEpochMilli()));
+        for (PrivateMessage message : messages) {
+            sampleMessageIds.add(message.getMessageId());
+            if (message.getSender().equals(user)) emit(l -> l.onPrivateMessageSent(message));
+            else emit(l -> l.onPrivateMessage(message));
+        }
+    }
+    private static PrivateMessage referenceMessage(String user, int index, String sender,
+                                                    String receiver, String content, long timestamp) {
+        String id = UUID.nameUUIDFromBytes(("postal-reference-demo-v2:" + user + ":" + index)
+                .getBytes(StandardCharsets.UTF_8)).toString();
+        return new PrivateMessage(id, sender, receiver, content, timestamp,
+                ProtocolConstants.PROTOCOL_VERSION, "DELIVERED");
     }
     public void sendPrivate(String receiver, String content) {
         if (state != ClientConnectionState.AUTHENTICATED) { error(ErrorCode.NOT_AUTHENTICATED, "请先登录"); return; }
@@ -56,7 +102,7 @@ public final class MockChatGateway extends AbstractChatGateway {
         var sent = new PrivateMessage(username, receiver, content);
         later(30, () -> emit(l -> l.onPrivateMessageSent(sent)));
         later(300, () -> {
-            var reply = new PrivateMessage(receiver, username, "收到啦。" + (content.length() < 35 ? "你说的「" + content + "」，我们一起看看。" : "我已经看到你的消息了。"));
+            var reply = new PrivateMessage(receiver, username, com.team.chat.client.sticker.StickerCatalog.parse(content).isPresent() ? com.team.chat.client.sticker.StickerCatalog.ALL.get(3).token() : "收到啦。" + (content.length() < 35 ? "你说的「" + content + "」，我们一起看看。" : "我已经看到你的消息了。"));
             emit(l -> l.onPrivateMessage(reply));
         });
     }

@@ -28,28 +28,24 @@ final class HistoryWindow extends JDialog implements ClientEventListener {
     private HistoryCursor cursor;
     private boolean loaded, hasMore = true, connected = true, released;
     HistoryWindow(Window owner, ChatGateway gateway, String self, MessageType type, String peer, long group, boolean demo) {
-        super(owner, "紫笺 · 历史消息", ModalityType.MODELESS);
+        super(owner, "见信 · 历史消息", ModalityType.MODELESS);
         this.gateway = gateway; this.self = self; this.type = type; this.peer = peer; this.group = group;
         timeline = new HistoryTimeline(self, type, peer, group);
         setDefaultCloseOperation(DISPOSE_ON_CLOSE); setSize(780, 700); setMinimumSize(new Dimension(650, 550)); setLocationRelativeTo(owner);
-        JPanel root = panel(new BorderLayout(), BACKGROUND);
-        JPanel header = panel(new BorderLayout(16, 0), SURFACE); header.setBorder(new EmptyBorder(24, 26, 22, 26));
-        JPanel titles = vertical(SURFACE); titles.add(label(type == MessageType.PRIVATE_CHAT ? "与 " + peer + " 的历史" : "群 " + group + " · 历史消息", 23, TEXT));
+        JPanel root = PostalArt.scene(new BorderLayout(0,14),false);root.setBorder(new EmptyBorder(46,18,18,18));
+        JPanel header = card(new BorderLayout(16, 0), SURFACE); header.setBorder(new EmptyBorder(24, 26, 22, 26));
+        JPanel titles = vertical(SURFACE);titles.add(badge("回顾每一次交流"));gap(titles,14); titles.add(label(type == MessageType.PRIVATE_CHAT ? "与 " + peer + " 的历史" : "群 " + group + " · 历史消息", 23, TEXT));
         gap(titles, 9); titles.add(label(demo ? "演示历史 · 不代表数据库内容" : "从旧到新排列 · 历史记录不代表已读", 12, MUTED));
-        header.add(titles); header.add(earlier, BorderLayout.EAST); root.add(header, BorderLayout.NORTH);
-        list.setBackground(BACKGROUND); list.setBorder(new EmptyBorder(15, 20, 15, 20));
+        header.add(titles); JPanel historyAction=panel(new GridBagLayout(),SURFACE);historyAction.add(earlier);header.add(historyAction, BorderLayout.EAST); root.add(header, BorderLayout.NORTH);
+        list.setBackground(SURFACE); list.setBorder(new EmptyBorder(15, 20, 15, 20));
         list.setCellRenderer((items, entry, index, selected, focus) -> {
-            JPanel cell = vertical(BACKGROUND); cell.setBorder(new EmptyBorder(8, 6, 14, 6));
+            JPanel cell = vertical(SURFACE); cell.setBorder(new EmptyBorder(8, 6, 14, 6));
             String time = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss").format(Instant.ofEpochMilli(entry.timestamp()).atZone(ZoneId.systemDefault()));
             cell.add(label((self.equals(entry.sender()) ? "我" : entry.sender()) + "   " + time, 12, MUTED)); gap(cell, 7);
-            JTextArea body = new JTextArea(entry.content()); body.setFont(font(Font.PLAIN, 15)); body.setForeground(TEXT);
-            body.setLineWrap(true); body.setWrapStyleWord(true); body.setEditable(false); body.setBackground(self.equals(entry.sender()) ? PALE : SURFACE);
-            body.setBorder(new EmptyBorder(12, 15, 12, 15)); body.setAlignmentX(0);
-            int width = Math.max(460, pane.getViewport().getWidth() - 65); body.setSize(width, Integer.MAX_VALUE);
-            Dimension size = new Dimension(width, body.getPreferredSize().height); body.setPreferredSize(size); body.setMaximumSize(size); cell.add(body);
+            cell.add(MessageContent.view(entry.content(),self.equals(entry.sender()),Math.max(460,pane.getViewport().getWidth()-65)));
             return cell;
         });
-        root.add(pane); JPanel footer = panel(new BorderLayout(15, 0), SURFACE); footer.setBorder(new EmptyBorder(16, 26, 18, 26));
+        root.add(pane); JPanel footer = card(new BorderLayout(15, 0), SURFACE); footer.setBorder(new EmptyBorder(16, 26, 18, 26));
         footer.add(status); footer.add(count, BorderLayout.EAST); root.add(footer, BorderLayout.SOUTH); setContentPane(root);
         earlier.addActionListener(e -> load()); gateway.addListener(this);
     }

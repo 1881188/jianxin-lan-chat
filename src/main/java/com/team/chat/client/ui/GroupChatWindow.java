@@ -22,9 +22,10 @@ final class GroupChatWindow extends JDialog implements ClientEventListener {
     private final JLabel title = label("选择群聊，汇聚想法", 23, TEXT);
     private final JLabel subtitle = label("左侧打开一个群会话", 12, MUTED);
     private final JLabel notice = label(" ", 12, MUTED);
-    private final JPanel messages = vertical(BACKGROUND);
+    private final JPanel messages = paperColumn();
     private final JScrollPane messageScroll = scroll(messages);
-    private final JTextArea composer = new JTextArea(3, 25);
+    private final JTextArea composer = new JTextArea(2, 25);
+    private final StickerComposer stickerComposer = new StickerComposer(composer);
     private final JButton send = button("发送到群聊  ↗", true);
     private GroupConversationStore.Conversation selected;
     private final java.util.Map<Long, String> pending = new java.util.HashMap<>();
@@ -33,34 +34,35 @@ final class GroupChatWindow extends JDialog implements ClientEventListener {
     private HistoryWindow historyWindow;
 
     GroupChatWindow(JFrame owner, ChatGateway gateway, String self, boolean demo) {
-        super(owner, "紫笺 · 群聊空间", false);
+        super(owner, "见信 · 群聊空间", false);
         this.gateway = gateway; this.self = self; this.demo = demo;
         setDefaultCloseOperation(HIDE_ON_CLOSE);
         setSize(1080, 740); setMinimumSize(new Dimension(900, 640)); setLocationRelativeTo(owner);
-        JPanel root = panel(new BorderLayout(), BACKGROUND);
-        JPanel side = panel(new BorderLayout(0, 20), SURFACE);
+        JPanel root = PostalArt.scene(new BorderLayout(0,0),false); root.setBorder(new EmptyBorder(54,18,18,18));
+        JPanel side = PostalArt.sidebar(new BorderLayout(0, 20));
         side.setPreferredSize(new Dimension(250, 0)); side.setBorder(new EmptyBorder(28, 22, 22, 22));
-        JPanel heading = vertical(SURFACE);
-        heading.add(label("群聊空间", 25, TEXT)); gap(heading, 10);
-        heading.add(label(demo ? "演示群 · 模拟消息" : "我的群会话", 12, MUTED)); gap(heading, 24);
+        JPanel heading = clearColumn();
+        heading.add(badge("一起聊点什么")); gap(heading, 18);
+        heading.add(label("群聊空间", 25, Color.WHITE)); gap(heading, 10);
+        heading.add(label(demo ? "演示群 · 模拟消息" : "我的群会话", 12, new Color(0xCDD2E0))); gap(heading, 24);
         JButton open = button("＋ 打开群会话", false); open.addActionListener(e -> openGroup()); heading.add(open);
         side.add(heading, BorderLayout.NORTH);
-        groups.setBackground(SURFACE); groups.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+        groups.setBackground(PostalArt.NAVY);groups.setOpaque(false); groups.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         groups.setFixedCellHeight(80);
         groups.setCellRenderer((list, value, index, chosen, focused) -> {
-            JPanel row = panel(new BorderLayout(12, 0), chosen ? PALE : SURFACE);
+            JPanel row = chosen?card(new BorderLayout(12,0),PALE):clear(new BorderLayout(12,0));
             row.setBorder(new EmptyBorder(14, 10, 14, 8)); row.add(new Avatar("群", 42, PALE), BorderLayout.WEST);
-            JPanel text = vertical(row.getBackground()); text.add(label(value.title, 14, TEXT)); gap(text, 6);
-            text.add(label(value.unread > 0 ? value.unread + " 条未读" : "群号 " + value.id, 11, MUTED));
+            JPanel text = clearColumn(); text.add(label(value.title, 14, chosen?TEXT:Color.WHITE)); gap(text, 6);
+            text.add(label(value.unread > 0 ? value.unread + " 条未读" : "群号 " + value.id, 11, chosen?MUTED:new Color(0xCDD2E0)));
             row.add(text); return row;
         });
         groups.addListSelectionListener(e -> { if (!e.getValueIsAdjusting()) select(groups.getSelectedValue()); });
-        side.add(scroll(groups)); side.add(label("会话记录仅保留在本次登录中", 11, MUTED), BorderLayout.SOUTH);
+        side.add(scroll(groups)); side.add(label("本次登录的群会话", 11, new Color(0xCDD2E0)), BorderLayout.SOUTH);
         root.add(side, BorderLayout.WEST);
-        JPanel main = panel(new BorderLayout(), BACKGROUND);
-        JPanel top = vertical(SURFACE); top.setBorder(new EmptyBorder(25, 28, 22, 28));
+        JPanel main = PostalArt.sheet(new BorderLayout(0,8),true);main.setBorder(new EmptyBorder(8,10,10,12));
+        JPanel top = clearColumn(); top.setOpaque(false);top.setBorder(new EmptyBorder(25, 28, 22, 28));
         top.add(title); gap(top, 8); top.add(subtitle);
-        JPanel header = panel(new BorderLayout(), SURFACE); header.add(top);
+        JPanel header = clear(new BorderLayout()); header.add(top);
         JButton history = button("查看历史", false);
         history.addActionListener(e -> {
             if (!authenticated || selected == null) { notice.setText("请先登录并选择群会话"); return; }
@@ -68,15 +70,15 @@ final class GroupChatWindow extends JDialog implements ClientEventListener {
             historyWindow = new HistoryWindow(this, gateway, self, com.team.chat.common.protocol.MessageType.GROUP_CHAT, null, selected.id, demo);
             historyWindow.showHistory();
         });
-        JPanel headerActions = panel(new FlowLayout(FlowLayout.RIGHT, 22, 24), SURFACE); headerActions.add(history);
+        JPanel headerActions = panel(new FlowLayout(FlowLayout.RIGHT, 22, 24), SURFACE);headerActions.setOpaque(false); headerActions.add(history);
         header.add(headerActions, BorderLayout.EAST); main.add(header, BorderLayout.NORTH);
-        messages.setBorder(new EmptyBorder(24, 28, 20, 28)); main.add(messageScroll);
-        JPanel bottom = panel(new BorderLayout(0, 12), SURFACE); bottom.setBorder(new EmptyBorder(15, 22, 18, 22));
+        messages.setBorder(new EmptyBorder(20, 22, 16, 18)); main.add(messageScroll);
+        JPanel bottom = card(new BorderLayout(0, 12), SURFACE); bottom.setBorder(new EmptyBorder(15, 22, 18, 22));
         notice.setToolTipText("通用错误无法关联某条消息；请勿把服务器回显理解为全体成员已读。"); bottom.add(notice, BorderLayout.NORTH);
         composer.setFont(font(Font.PLAIN, 15)); composer.setLineWrap(true); composer.setWrapStyleWord(true);
-        composer.setForeground(TEXT); composer.setBorder(new EmptyBorder(8, 8, 8, 8)); bottom.add(scroll(composer));
-        JPanel actions = panel(new BorderLayout(), SURFACE);
-        actions.add(label("Enter 发送 · Shift + Enter 换行", 11, MUTED)); actions.add(send, BorderLayout.EAST);
+        composer.setForeground(TEXT); composer.setBackground(SURFACE);composer.setOpaque(false); composer.setBorder(new EmptyBorder(8, 8, 8, 8)); bottom.add(stickerComposer);
+        JPanel actions = clear(new BorderLayout());
+        JButton stickers=button("表情包",false);stickers.addActionListener(e->stickerComposer.showPicker(stickers));actions.add(stickers,BorderLayout.WEST); actions.add(send, BorderLayout.EAST);
         bottom.add(actions, BorderLayout.SOUTH); main.add(bottom, BorderLayout.SOUTH); root.add(main); setContentPane(root);
         send.addActionListener(e -> sendMessage());
         composer.getInputMap().put(KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, 0), "send-group");
@@ -111,6 +113,8 @@ final class GroupChatWindow extends JDialog implements ClientEventListener {
         groups.repaint();
     }
     private void select(GroupConversationStore.Conversation next) {
+        if (selected == next) return;
+        stickerComposer.clearSticker();
         if (selected != null) selected.draft = composer.getText();
         selected = next; composer.setText(next == null ? "" : next.draft);
         title.setText(next == null ? "选择群聊，汇聚想法" : next.title);
@@ -121,7 +125,7 @@ final class GroupChatWindow extends JDialog implements ClientEventListener {
     private void sendMessage() {
         if (!authenticated || selected == null) { notice.setText("请先登录并选择群会话"); return; }
         if (pending.containsKey(selected.id)) return;
-        String text = composer.getText();
+        String text = stickerComposer.content();
         if (text.isBlank() || text.length() > 4000) { notice.setText("消息需为 1–4000 个字符"); return; }
         long id = selected.id; pending.put(id, text); updateSend();
         Timer timeout = new Timer(10000, e -> {
@@ -139,30 +143,19 @@ final class GroupChatWindow extends JDialog implements ClientEventListener {
     private void render() {
         messages.removeAll();
         if (selected == null || selected.messages.isEmpty()) {
-            JPanel empty = vertical(BACKGROUND); empty.setBorder(new EmptyBorder(70, 20, 40, 20));
-            empty.add(new Avatar("群", 64, PALE)); gap(empty, 24);
+            JPanel empty = vertical(SURFACE); empty.setOpaque(false); empty.setBorder(new EmptyBorder(70, 20, 40, 20));
+            empty.add(StickerAssets.mascot(0,120)); gap(empty, 24);
             empty.add(label(selected == null ? "让好想法，在群里相遇" : "从第一句话开始", 23, TEXT)); gap(empty, 14);
             empty.add(label("发送后的消息以服务器回显为准", 13, MUTED)); messages.add(empty);
         } else for (GroupMessage message : selected.messages.values()) {
             boolean own = self.equals(message.getSender());
-            JPanel row = panel(new BorderLayout(), BACKGROUND); row.setBorder(new EmptyBorder(0, 0, 18, 0));
-            JPanel body = vertical(BACKGROUND);
+            JPanel row = panel(new BorderLayout(), SURFACE); row.setOpaque(false); row.setBorder(new EmptyBorder(0, 0, 18, 0));
+            JPanel body = vertical(SURFACE); body.setOpaque(false);
             String time = DateTimeFormatter.ofPattern("HH:mm").format(Instant.ofEpochMilli(message.getTimestamp()).atZone(ZoneId.systemDefault()));
             body.add(label((own ? "我" : message.getSender()) + "   " + time, 11, MUTED)); gap(body, 7);
-            JTextArea bubble = new JTextArea(message.getContent()) {
-                @Override protected void paintComponent(Graphics graphics) {
-                    Graphics2D g = (Graphics2D) graphics.create(); g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-                    g.setColor(getBackground()); g.fillRoundRect(0, 0, getWidth(), getHeight(), 18, 18); g.dispose(); super.paintComponent(graphics);
-                }
-            };
-            bubble.setOpaque(false); bubble.setEditable(false); bubble.setLineWrap(true); bubble.setWrapStyleWord(true);
-            bubble.setFont(font(Font.PLAIN, 15)); bubble.setForeground(TEXT); bubble.setBackground(own ? PALE : SURFACE);
-            bubble.setBorder(new EmptyBorder(13, 16, 13, 16)); bubble.setAlignmentX(0);
-            bubble.setSize(new Dimension(350, Integer.MAX_VALUE));
-            Dimension size = new Dimension(350, Math.max(48, bubble.getPreferredSize().height));
-            bubble.setPreferredSize(size); bubble.setMaximumSize(size); body.add(bubble);
+            JComponent bubble=MessageContent.view(message.getContent(),own,350);body.add(bubble);
             if (own) { gap(body, 5); body.add(label(demo ? "演示回显" : "服务器回显 · 不代表全员已读", 10, MUTED)); }
-            body.setPreferredSize(new Dimension(360, body.getPreferredSize().height)); row.add(body, own ? BorderLayout.EAST : BorderLayout.WEST);
+            body.setPreferredSize(new Dimension(Math.max(210,bubble.getPreferredSize().width), body.getPreferredSize().height)); row.add(body, own ? BorderLayout.EAST : BorderLayout.WEST);
             row.setMaximumSize(new Dimension(Integer.MAX_VALUE, row.getPreferredSize().height)); messages.add(row);
         }
         messages.add(Box.createVerticalGlue()); messages.revalidate(); messages.repaint();
@@ -176,7 +169,7 @@ final class GroupChatWindow extends JDialog implements ClientEventListener {
                 Timer timeout = timeouts.remove(id); if (timeout != null) timeout.stop();
                 var conversation = store.open(id, null);
                 if (selected == conversation) {
-                    if (composer.getText().equals(message.getContent())) { composer.setText(""); conversation.draft = ""; }
+                    stickerComposer.acknowledge(message.getContent()); conversation.draft = composer.getText();
                 } else if (conversation.draft.equals(message.getContent())) conversation.draft = "";
                 updateSend();
             }

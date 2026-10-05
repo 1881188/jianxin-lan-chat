@@ -28,13 +28,17 @@ public final class ChatWindow extends JFrame implements ClientEventListener {
     private final JLabel conversationSubtitle = label("让每一次交流，都轻松一点。", 12, MUTED);
     private final JLabel modeBadge = label("演示空间", 12, MUTED), countLabel = label("在线伙伴", 13, MUTED);
     private final JLabel notice = label(" ", 12, MUTED);
+    private final JLabel characterCount = label("0 / 4000", 11, MUTED), profileName = label("我的空间", 13, TEXT);
     private final JButton login = button("进入演示空间  →", true), register = button("创建账号", false), connect = button("自动发现", false);
-    private final JButton send = button("发送消息  ↗", true);
-    private final JTextArea composer = new JTextArea(3, 20);
-    private final JTextField search = input("");
+    private final JButton send = ReferenceControls.button("send", "发送");
+    private final JTextArea composer = ReferenceControls.composer();
+    private final StickerComposer stickerComposer = new StickerComposer(composer);
+    private final JTextField search = ReferenceControls.searchField();
     private final DefaultListModel<UserSummary> people = new DefaultListModel<>();
     private final JList<UserSummary> userList = new JList<>(people);
-    private final JPanel messages = vertical(BACKGROUND);
+    private final JLabel conversationAvatar = new JLabel();
+    private double workspaceScale=1;
+    private final JPanel messages = paperColumn();
     private final JScrollPane messageScroll = scroll(messages);
     private final Map<String, LinkedHashMap<String, PrivateMessage>> history = new HashMap<>();
     private final Map<String, Integer> unread = new HashMap<>();
@@ -50,10 +54,13 @@ public final class ChatWindow extends JFrame implements ClientEventListener {
     private boolean demo, authBusy, sendBusy;
 
     public ChatWindow(boolean startReal) {
-        super("紫笺 · 局域网聊天");
+        super("见信 · 局域网聊天");
         decorate(password);
         setDefaultCloseOperation(DO_NOTHING_ON_CLOSE);
-        setMinimumSize(new Dimension(980, 680)); setSize(1160, 790); setLocationRelativeTo(null);
+        setMinimumSize(new Dimension(1040, 728));
+        Rectangle usable=GraphicsEnvironment.getLocalGraphicsEnvironment().getMaximumWindowBounds();
+        double initialScale=Math.min(1,Math.min((usable.width-70)/1536.,(usable.height-75)/1024.));
+        setSize((int)(1536*initialScale)+16,(int)(1024*initialScale)+39);setLocationRelativeTo(null);
         root.add(buildLogin(), "login"); root.add(buildWorkspace(), "main"); setContentPane(root);
         mode.setSelectedIndex(startReal ? 1 : 0);
         mode.addActionListener(e -> chooseGateway()); chooseGateway();
@@ -62,92 +69,141 @@ public final class ChatWindow extends JFrame implements ClientEventListener {
         addWindowListener(new WindowAdapter() { public void windowClosing(WindowEvent e) { releaseGateway(); dispose(); } });
     }
     private JPanel buildLogin() {
-        JPanel p = panel(new GridLayout(1, 2), SURFACE);
-        JPanel art = new JPanel() {
-            @Override protected void paintComponent(Graphics graphics) {
-                super.paintComponent(graphics);
-                Graphics2D g = (Graphics2D) graphics.create(); g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-                g.setPaint(new GradientPaint(0, 0, new Color(0xE5DCF9), getWidth(), getHeight(), new Color(0xF6F1FD)));
-                g.fillRect(0, 0, getWidth(), getHeight());
-                g.setColor(new Color(255,255,255,95)); g.fillOval(-140, 220, 450,450); g.fillOval(210,-160,460,460);
-                int x = 54, y = getHeight()/2;
-                g.setColor(new Color(0x796294)); g.setFont(font(Font.BOLD, 20)); g.drawString("紫笺  /  ZIJIAN", x, 78);
-                g.setFont(font(Font.BOLD, 38)); g.setColor(TEXT); g.drawString("让对话", x, y-105); g.drawString("在此刻发生。", x, y-47);
-                g.setFont(font(Font.PLAIN, 15)); g.setColor(new Color(0x746681));
-                g.drawString("同一片网络，连接每一个想法。", x, y+3);
-                g.setColor(new Color(255,255,255,210)); g.fillRoundRect(x, y+55, 330,110,24,24);
-                g.setColor(PURPLE); g.fillRoundRect(x+22,y+79,38,38,14,14);
-                g.setFont(font(Font.BOLD,15)); g.setColor(TEXT); g.drawString("轻松连接 · 自在交流",x+78,y+95);
-                g.setFont(font(Font.PLAIN,12)); g.setColor(MUTED); g.drawString("在线伙伴、即时私聊，都在这里。",x+78,y+122);
-                g.setFont(font(Font.PLAIN,12)); g.drawString("LOCAL NETWORK  /  A LITTLE CLOSER",x,getHeight()-48); g.dispose();
-            }
-        };
-        p.add(art);
-        JPanel form = vertical(SURFACE); form.setBorder(new EmptyBorder(64, 52, 40, 52));
-        form.add(label("欢迎来到紫笺", 27, TEXT)); gap(form,8); form.add(label("选择一个空间，开始今天的对话",13,MUTED)); gap(form,28);
-        mode.setMaximumSize(new Dimension(Integer.MAX_VALUE,40)); mode.setAlignmentX(0); form.add(mode); gap(form,22);
+        JPanel p = PostalArt.scene(new GridLayout(1,2,22,0),false);
+        p.setBorder(new EmptyBorder(44,34,32,34));
+        p.add(new WelcomeArtwork());
+        JPanel holder = clear(new GridBagLayout());
+        JPanel form = PostalArt.sheet(null,false);form.setLayout(new BoxLayout(form,BoxLayout.Y_AXIS)); form.setBorder(new EmptyBorder(18,36,18,36));
+        form.setPreferredSize(new Dimension(490, 602));
+        form.add(badge("欢迎来到见信")); gap(form, 10);
+        form.add(label("见信，见到你", 29, TEXT)); gap(form, 10);
+        form.add(label("在这里，与伙伴保持连接。", 14, MUTED)); gap(form, 10);
+        form.add(label("连接方式", 12, MUTED)); gap(form, 8);
+        mode.setMaximumSize(new Dimension(Integer.MAX_VALUE,42)); mode.setAlignmentX(0);
+        mode.setFont(font(Font.PLAIN,13)); mode.setBorder(new RoundBorder(LINE,12,4,8)); form.add(mode); gap(form,14);
         field(form,"账号",account); field(form,"密码",password);
-        JPanel address = panel(new BorderLayout(10,0),SURFACE); address.add(host); port.setPreferredSize(new Dimension(85,46)); address.add(port,BorderLayout.EAST);
+        JPanel address = clear(new BorderLayout(10,0)); address.add(host);
+        port.setPreferredSize(new Dimension(84,46)); address.add(port,BorderLayout.EAST);
         address.setMaximumSize(new Dimension(Integer.MAX_VALUE,46)); address.setAlignmentX(0);
-        form.add(label("服务器地址 / 端口",12,MUTED)); gap(form,7); form.add(address); gap(form,20);
-        login.setAlignmentX(0); login.setMaximumSize(new Dimension(Integer.MAX_VALUE,46)); form.add(login); gap(form,12);
-        JPanel actions = panel(new GridLayout(1,2,10,0),SURFACE); actions.add(register); actions.add(connect); actions.setMaximumSize(new Dimension(Integer.MAX_VALUE,42)); actions.setAlignmentX(0); form.add(actions);
-        gap(form,16); loginNotice.setAlignmentX(0); form.add(loginNotice); p.add(form); return p;
+        form.add(label("服务器地址 / 端口",12,MUTED)); gap(form,7); form.add(address); gap(form,14);
+        login.setAlignmentX(0); login.setMaximumSize(new Dimension(Integer.MAX_VALUE,48)); form.add(login); gap(form,12);
+        JPanel actions = clear(new GridLayout(1,2,10,0)); actions.add(register); actions.add(connect);
+        actions.setMaximumSize(new Dimension(Integer.MAX_VALUE,42)); actions.setAlignmentX(0); form.add(actions);
+        gap(form,14); loginNotice.setAlignmentX(0); form.add(loginNotice);
+        GridBagConstraints formConstraints=new GridBagConstraints();
+        formConstraints.weightx=1;formConstraints.fill=GridBagConstraints.HORIZONTAL;
+        holder.add(form,formConstraints); p.add(holder); return p;
     }
     private void field(JPanel form,String text,JTextField field) {
         form.add(label(text,12,MUTED)); gap(form,7); field.setMaximumSize(new Dimension(Integer.MAX_VALUE,46)); field.setAlignmentX(0); form.add(field); gap(form,17);
     }
+
+    private int px(double design){return Math.max(1,(int)Math.round(design*workspaceScale));}
+    private int portrait(String user){
+        if("zhangsan".equals(user))return 0;if("lisi".equals(user))return 1;
+        if("wangwu".equals(user))return 2;if("zhigeng".equals(user)||Objects.equals(user,currentUser))return 3;
+        return user==null?0:Math.floorMod(user.hashCode(),4);
+    }
     private JPanel buildWorkspace() {
-        JPanel p=panel(new BorderLayout(),BACKGROUND);
-        JPanel left=panel(new BorderLayout(),SURFACE); left.setPreferredSize(new Dimension(325,0));
-        JPanel rail=vertical(RAIL); rail.setBorder(new EmptyBorder(25,12,24,12)); rail.setPreferredSize(new Dimension(70,0));
-        rail.add(new Avatar("笺",44,PALE)); gap(rail,36); rail.add(label("聊",25,Color.WHITE)); gap(rail,8); rail.add(label("天",11,new Color(0xD3C8E5))); rail.add(Box.createVerticalGlue());
-        JButton exit=button("退出",false); exit.setMargin(new Insets(2,2,2,2)); exit.setBorder(new EmptyBorder(9,2,9,2)); exit.addActionListener(e->signOut()); rail.add(exit); left.add(rail,BorderLayout.WEST);
-        JPanel roster=panel(new BorderLayout(),SURFACE); roster.setBorder(new EmptyBorder(28,20,18,20));
-        JPanel title=vertical(SURFACE); title.add(label("消息",25,TEXT)); gap(title,8); title.add(modeBadge); gap(title,22);
-        search.setToolTipText("搜索昵称或账号"); search.putClientProperty("JTextField.placeholderText","搜索伙伴");
-        title.add(label("搜索伙伴",11,MUTED)); gap(title,6); title.add(search); gap(title,24); title.add(countLabel); gap(title,12); roster.add(title,BorderLayout.NORTH);
-        userList.setBackground(SURFACE); userList.setFixedCellHeight(78); userList.setSelectionMode(ListSelectionModel.SINGLE_SELECTION); userList.setCellRenderer(new UserRenderer());
+        ReferenceSkin.Canvas canvas=new ReferenceSkin.Canvas();
+        search.setOpaque(false);search.setForeground(new Color(0xF1EAF1));search.setCaretColor(Color.WHITE);
+        search.setBorder(BorderFactory.createEmptyBorder());search.setToolTipText("按昵称或账号搜索联系人");
+        search.getAccessibleContext().setAccessibleName("搜索联系人");
+        canvas.place(search,126,187,260,43);
+        JLabel searchIcon=new JLabel();
+        searchIcon.setLabelFor(search);
+        canvas.place(searchIcon,77,191,37,37);
+        userList.setOpaque(false);userList.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+        userList.setCellRenderer(new UserRenderer());
         userList.addListSelectionListener(e->{if(!e.getValueIsAdjusting()&&userList.getSelectedValue()!=null)select(userList.getSelectedValue().username());});
-        roster.add(scroll(userList)); JPanel foot=vertical(SURFACE); foot.add(status); gap(foot,10); foot.add(label("只在当前会话保留聊天记录",10,MUTED)); roster.add(foot,BorderLayout.SOUTH); left.add(roster); p.add(left,BorderLayout.WEST);
+        JScrollPane roster=scroll(userList);roster.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
+        // Leave a few design pixels for per-row rounding at fractional desktop scales.
+        canvas.place(roster,48,247,368,468);
         search.getDocument().addDocumentListener(new DocumentListener(){public void insertUpdate(DocumentEvent e){filterUsers();}public void removeUpdate(DocumentEvent e){filterUsers();}public void changedUpdate(DocumentEvent e){filterUsers();}});
-        JPanel chat=panel(new BorderLayout(),BACKGROUND);
-        JPanel top=panel(new BorderLayout(),SURFACE); top.setBorder(new EmptyBorder(24,30,20,30));
-        JPanel heading=vertical(SURFACE); heading.add(conversationTitle); gap(heading,6); heading.add(conversationSubtitle); top.add(heading);
-        JButton info=button("使用说明",false); info.addActionListener(e->JOptionPane.showMessageDialog(this,"演示模式：模拟账号与消息，不连接服务器。\n真实连接：请使用同一整合版本的服务器。\n私聊或群聊中点击查看历史，可继续加载更早记录。\n历史记录不代表已读。真实模式可点击文件传输，双方完成确认后才表示成功。\nEnter 发送，Shift+Enter 换行。\n真实模式的已提交不代表对端已收到。","关于紫笺",JOptionPane.INFORMATION_MESSAGE)); top.add(info,BorderLayout.EAST); chat.add(top,BorderLayout.NORTH);
-        JPanel headerActions=panel(new FlowLayout(FlowLayout.RIGHT,8,0),SURFACE);
-        JButton groupButton=button("群聊空间",false);
-        groupButton.addActionListener(e->{if(groupWindow!=null){groupWindow.setVisible(true);groupWindow.toFront();}});
-        JButton historyButton=button("查看历史",false);
-        historyButton.addActionListener(e->{
-            if(connectionState!=ClientConnectionState.AUTHENTICATED){tell("请先重新登录",true);return;}
-            String peer=JOptionPane.showInputDialog(this,"联系人账号（也可查询离线联系人）",selected==null?"":selected);
-            if(peer==null||peer.isBlank())return;
-            if(historyWindow!=null)historyWindow.dispose();
-            historyWindow=new HistoryWindow(this,gateway,currentUser,MessageType.PRIVATE_CHAT,peer.strip(),0,demo);
-            historyWindow.showHistory();
+        canvas.place(conversationAvatar,473,101,94,94);
+        canvas.place(conversationTitle,590,106,590,48);
+        canvas.place(conversationSubtitle,592,152,575,32);
+        conversationTitle.setForeground(new Color(0x202E64));
+        JButton toolbox=ReferenceControls.button("toolbox","工具箱");
+        toolbox.setToolTipText("群聊、历史记录、文件传输与账号");
+        toolbox.addActionListener(e->{
+            JPopupMenu menu=new JPopupMenu();
+            JMenuItem identity=new JMenuItem((demo?"演示模式 · ":"已登录 · ")+currentUser);identity.setEnabled(false);menu.add(identity);menu.addSeparator();
+            JMenuItem h=new JMenuItem("查看历史");h.addActionListener(a->openHistory());menu.add(h);
+            JMenuItem g=new JMenuItem("群聊空间");g.addActionListener(a->{if(groupWindow!=null){groupWindow.setVisible(true);groupWindow.toFront();}});menu.add(g);
+            JMenuItem f=new JMenuItem("文件传输");f.addActionListener(a->{if(fileWindow!=null)fileWindow.showFor(selected);});menu.add(f);
+            menu.addSeparator();
+            JMenuItem help=new JMenuItem("使用帮助");help.addActionListener(a->showHelp());menu.add(help);
+            if(demo){JMenuItem d=new JMenuItem("模拟断线");d.addActionListener(a->{if(gateway instanceof MockChatGateway m)m.simulateDisconnect();});menu.add(d);}
+            JMenuItem exit=new JMenuItem("退出登录");exit.addActionListener(a->signOut());menu.add(exit);
+            menu.show(toolbox,0,toolbox.getHeight()+6);
         });
-        JButton fileButton=button("文件传输",false);
-        fileButton.addActionListener(e->{if(fileWindow!=null)fileWindow.showFor(selected);});
-        headerActions.add(historyButton);headerActions.add(groupButton);headerActions.add(fileButton);headerActions.add(info);top.add(headerActions,BorderLayout.EAST);
-        messages.setBorder(new EmptyBorder(26,30,20,30)); chat.add(messageScroll);
-        JPanel bottom=panel(new BorderLayout(0,10),SURFACE); bottom.setBorder(new EmptyBorder(16,26,18,26));
-        bottom.add(notice,BorderLayout.NORTH);
-        composer.setFont(font(Font.PLAIN,15)); composer.setLineWrap(true); composer.setWrapStyleWord(true); composer.setForeground(TEXT); composer.setBorder(new EmptyBorder(8,6,8,6));
-        bottom.add(scroll(composer)); JPanel tools=panel(new BorderLayout(),SURFACE); tools.add(label("Enter 发送  ·  Shift + Enter 换行",11,MUTED),BorderLayout.WEST);
-        JPanel buttons=panel(new FlowLayout(FlowLayout.RIGHT,8,0),SURFACE);
-        JButton drop=button("模拟断线",false); drop.addActionListener(e->{if(gateway instanceof MockChatGateway m)m.simulateDisconnect();else tell("真实模式请通过关闭服务端测试断线",false);}); buttons.add(drop); buttons.add(send); tools.add(buttons,BorderLayout.EAST); bottom.add(tools,BorderLayout.SOUTH); chat.add(bottom,BorderLayout.SOUTH); p.add(chat);
-        send.addActionListener(e->send()); composer.getInputMap().put(KeyStroke.getKeyStroke(KeyEvent.VK_ENTER,0),"send"); composer.getActionMap().put("send",new AbstractAction(){public void actionPerformed(ActionEvent e){send();}});
+        canvas.place(toolbox,1266,121,146,54);
+        messageScroll.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
+        canvas.place(messageScroll,472,234,996,579);
+        composer.setFont(new Font("SimSun",Font.PLAIN,26));composer.setLineWrap(true);composer.setWrapStyleWord(true);
+        composer.setForeground(new Color(0x202E64));composer.setCaretColor(new Color(0x202E64));composer.setOpaque(false);
+        composer.getAccessibleContext().setAccessibleName("消息输入框");composer.setToolTipText("Enter 发送 · Shift + Enter 换行");
+        canvas.place(stickerComposer,579,862,578,61);
+        JButton emoji=ReferenceControls.button("stickers","");emoji.getAccessibleContext().setAccessibleName("选择表情");
+        emoji.setToolTipText("选择表情");emoji.addActionListener(e->stickerComposer.showPicker(emoji));canvas.place(emoji,1168,866,51,53);
+        JButton attach=ReferenceControls.button("attach","");attach.getAccessibleContext().setAccessibleName("发送文件");
+        attach.setToolTipText("选择文件发送");attach.addActionListener(e->{if(fileWindow!=null)fileWindow.showFor(selected);});canvas.place(attach,498,866,51,53);
+        send.setForeground(new Color(0xFFF6EA));send.setHorizontalAlignment(SwingConstants.CENTER);
+        send.setToolTipText("Enter 发送 · Shift + Enter 换行");canvas.place(send,1300,853,176,78);
+        // Thin separators are actual paint, while the editable text and buttons stay independent.
+        JComponent separators=new JComponent(){
+            protected void paintComponent(Graphics graphics){graphics.setColor(new Color(0xC8A790));graphics.drawLine(0,0,0,getHeight()-1);}
+        };
+        JComponent separator2=new JComponent(){
+            protected void paintComponent(Graphics graphics){graphics.setColor(new Color(0xC8A790));graphics.drawLine(0,0,0,getHeight()-1);}
+        };
+        canvas.place(separators,559,871,1,43);canvas.place(separator2,1234,871,1,43);
+        canvas.place(notice,485,939,976,23);
+        composer.getDocument().addDocumentListener(new DocumentListener(){
+            private void update(){int n=composer.getText().length();characterCount.setText(n+" / 4000");send.setToolTipText("Enter 发送 · Shift + Enter 换行 · "+n+" / 4000");}
+            public void insertUpdate(DocumentEvent e){update();}public void removeUpdate(DocumentEvent e){update();}public void changedUpdate(DocumentEvent e){update();}
+        });
+        send.addActionListener(e->send());composer.getInputMap().put(KeyStroke.getKeyStroke(KeyEvent.VK_ENTER,0),"send");
+        composer.getActionMap().put("send",new AbstractAction(){public void actionPerformed(ActionEvent e){send();}});
         composer.getInputMap().put(KeyStroke.getKeyStroke(KeyEvent.VK_ENTER,InputEvent.SHIFT_DOWN_MASK),"insert-break");
-        renderMessages(); return p;
+        canvas.onScale(scale->{
+            workspaceScale=scale;
+            search.setFont(new Font("SimSun",Font.PLAIN,px(24)));
+            searchIcon.setIcon(ReferenceControls.icon("search",px(36)));
+            userList.setFixedCellHeight(px(116));userList.repaint();
+            conversationTitle.setFont(new Font("SimSun",Font.BOLD,px(32)));
+            conversationSubtitle.setFont(new Font("SimSun",Font.PLAIN,px(25)));
+            conversationAvatar.setIcon(ReferenceSkin.avatar(portrait(selected),px(94),false));
+            toolbox.setFont(new Font("SimSun",Font.PLAIN,px(25)));toolbox.setIcon(ReferenceControls.icon("toolbox",px(42)));toolbox.setIconTextGap(px(9));
+            send.setFont(new Font("SimSun",Font.PLAIN,px(29)));send.setIcon(ReferenceControls.icon("send",px(48)));send.setIconTextGap(px(16));
+            emoji.setIcon(ReferenceControls.icon("smile",px(41)));attach.setIcon(ReferenceControls.icon("attach",px(41)));
+            composer.setFont(new Font("SimSun",Font.PLAIN,px(26)));composer.setBorder(new EmptyBorder(px(10),0,0,0));
+            stickerComposer.setCompactScale(scale);
+            notice.setFont(font(Font.PLAIN,px(15)));
+            messages.setBorder(new EmptyBorder(0,0,0,px(6)));
+            SwingUtilities.invokeLater(()->renderMessages(false));
+        });
+        return canvas;
+    }
+    private void openHistory(){
+        if(connectionState!=ClientConnectionState.AUTHENTICATED){tell("请先重新登录",true);return;}
+        String peer=JOptionPane.showInputDialog(this,"联系人账号（也可查询离线联系人）",selected==null?"":selected);
+        if(peer==null||peer.isBlank())return;
+        if(historyWindow!=null)historyWindow.dispose();
+        historyWindow=new HistoryWindow(this,gateway,currentUser,MessageType.PRIVATE_CHAT,peer.strip(),0,demo);historyWindow.showHistory();
+    }
+    private void showHelp(){
+        JOptionPane.showMessageDialog(this,"演示空间用于体验界面，不连接真实服务器。\n真实连接请与伙伴使用同一整合版本。\n\n消息：选择联系人开始私聊；草稿会随会话保留。\n群聊：打开已加入的群号，与小组交流。\n历史：查看服务器保存的消息，继续加载更早记录。\n文件：对方接受后开始传输，服务器确认后才表示成功。\n\nEnter 发送 · Shift + Enter 换行\n已提交不表示已读；退出登录后本地会话记录会清空。","使用见信",JOptionPane.INFORMATION_MESSAGE);
     }
     private void chooseGateway() {
-        releaseGateway(); demo=mode.getSelectedIndex()==0; gateway=demo?new MockChatGateway():new ChatClient(); gateway.addListener(this);
+        releaseGateway(); demo=mode.getSelectedIndex()==0; gateway=demo?new MockChatGateway(true):new ChatClient(); gateway.addListener(this);
         connectionState=ClientConnectionState.DISCONNECTED; afterConnect=null; authBusy=false;
         host.setEnabled(!demo); port.setEnabled(!demo); connect.setEnabled(!demo);
         login.setText(demo?"进入演示空间  →":"连接并登录  →"); login.setEnabled(true); register.setEnabled(true);
         loginNotice.setText(demo?"演示账号任意；密码 wrong 可测试失败":"填写服务器地址；也可以先尝试自动发现");
-        modeBadge.setText(demo?"演示空间 · 所有消息均为模拟":"真实连接 · 局域网");
+        modeBadge.setText(demo?"演示空间 · 模拟数据":"局域网 · 真实连接");
+        setTitle(demo?"见信 / 纸城邮局 · 演示模式":"见信 / 纸城邮局 · 真实连接");
         if (!demo) {account.setText("");password.setText("");} else {account.setText("visitor");password.setText("demo");}
     }
     private void releaseGateway() {
@@ -175,13 +231,16 @@ public final class ChatWindow extends JFrame implements ClientEventListener {
         if(JOptionPane.showConfirmDialog(this,form,"创建账号",JOptionPane.OK_CANCEL_OPTION,JOptionPane.PLAIN_MESSAGE)==JOptionPane.OK_OPTION)submitAuth(true);
     }
     private void finishAuth(){authBusy=false;afterConnect=null;login.setEnabled(true);register.setEnabled(true);mode.setEnabled(true);}
-    private void signOut(){releaseGateway();history.clear();drafts.clear();unread.clear();online=List.of();people.clear();selected=null;currentUser=null;composer.setText("");chooseGateway();cards.show(root,"login");}
+    private void signOut(){releaseGateway();history.clear();drafts.clear();unread.clear();online=List.of();people.clear();selected=null;currentUser=null;stickerComposer.clearSticker();composer.setText("");chooseGateway();cards.show(root,"login");}
     private void send(){
         if(sendBusy||selected==null||connectionState!=ClientConnectionState.AUTHENTICATED){tell("请先登录并选择在线伙伴",true);return;}
-        String text=composer.getText();if(text.isBlank()||text.length()>4000){tell("消息需为 1–4000 个字符",true);return;}
+        String text=stickerComposer.content();if(text.isBlank()||text.length()>4000){tell("消息需为 1–4000 个字符",true);return;}
         sendBusy=true;send.setEnabled(false);gateway.sendPrivate(selected,text);
     }
-    private void tell(String text,boolean problem){notice.setText(text);notice.setForeground(problem?new Color(0xA75267):MUTED);}
+    private void tell(String text,boolean problem){
+        boolean routine=text.startsWith("演示模式 ·")||text.startsWith("已登录。");
+        notice.setText(routine?" ":text);notice.setForeground(problem?new Color(0xA75267):MUTED);
+    }
     public void onConnectionStateChanged(ClientConnectionState next){
         host.setEnabled(!demo&&next==ClientConnectionState.DISCONNECTED);port.setEnabled(!demo&&next==ClientConnectionState.DISCONNECTED);connect.setEnabled(!demo&&next==ClientConnectionState.DISCONNECTED);
         connectionState=next;status.setText(switch(next){case DISCOVERING->"正在寻找服务器…";case CONNECTING->"正在连接…";case CONNECTED->"已连接 · 等待登录";case AUTHENTICATED->demo?"演示连接中":"已连接服务器";case DISCONNECTED->"连接已断开";});
@@ -190,7 +249,7 @@ public final class ChatWindow extends JFrame implements ClientEventListener {
         if(next==ClientConnectionState.DISCONNECTED){finishAuth();sendBusy=false;send.setEnabled(false);}
     }
     public void onRegisterResult(ResultMessage result){finishAuth();loginNotice.setText(result.isSuccess()?"注册成功，请点击登录进入空间":result.getMessage());}
-    public void onLoginResult(ResultMessage result){finishAuth();if(!result.isSuccess()){loginNotice.setText(result.getMessage());return;}password.setText("");groupWindow=new GroupChatWindow(this,gateway,currentUser,demo);fileWindow=new FileTransferWindow(this,gateway,demo);cards.show(root,"main");tell(demo?"演示模式：账号、伙伴与回复均为模拟数据":"已登录。发送成功仅代表请求已提交，送达状态等待服务端确认。",false);}
+    public void onLoginResult(ResultMessage result){finishAuth();if(!result.isSuccess()){loginNotice.setText(result.getMessage());return;}password.setText("");profileName.setText(currentUser);profileName.setToolTipText(currentUser);groupWindow=new GroupChatWindow(this,gateway,currentUser,demo);fileWindow=new FileTransferWindow(this,gateway,demo);cards.show(root,"main");tell(demo?"演示模式 · 消息不会保存到服务器":"已登录。发送成功仅代表请求已提交，送达状态等待服务端确认。",false);}
     public void onOnlineUsersChanged(List<UserSummary> users){online=List.copyOf(users);filterUsers();if(selected==null&&!people.isEmpty())userList.setSelectedIndex(0);refreshHeading();}
     private void filterUsers(){
         String term=search.getText().strip().toLowerCase(Locale.ROOT);String keep=selected;people.clear();
@@ -198,10 +257,19 @@ public final class ChatWindow extends JFrame implements ClientEventListener {
         countLabel.setText("在线伙伴  "+online.stream().filter(u->!u.username().equals(currentUser)).count());
         for(int i=0;i<people.size();i++)if(people.get(i).username().equals(keep)){userList.setSelectedIndex(i);break;}
     }
-    private void select(String user){if(selected!=null)drafts.put(selected,composer.getText());selected=user;unread.remove(user);composer.setText(drafts.getOrDefault(user,""));refreshHeading();renderMessages();userList.repaint();}
+    private void select(String user){if(java.util.Objects.equals(selected,user))return;stickerComposer.clearSticker();if(selected!=null)drafts.put(selected,composer.getText());selected=user;unread.remove(user);composer.setText(drafts.getOrDefault(user,""));refreshHeading();renderMessages();userList.repaint();}
     private String name(String user){return online.stream().filter(u->u.username().equals(user)).map(UserSummary::nickname).findFirst().orElse(user);}
-    private void refreshHeading(){boolean available=selected!=null&&online.stream().anyMatch(u->u.username().equals(selected));send.setEnabled(available&&!sendBusy&&connectionState==ClientConnectionState.AUTHENTICATED);conversationTitle.setText(selected==null?"选择一位伙伴，开始聊天":name(selected));conversationSubtitle.setText(selected==null?"让每一次交流，都轻松一点。":(available?"在线 · ":"离线 · ")+selected+"  /  私人对话");}
-    public void onPrivateMessageSent(PrivateMessage message){sendBusy=false;if(message.getReceiver().equals(selected)&&composer.getText().equals(message.getContent())){composer.setText("");drafts.remove(selected);}saveMessage(message);refreshHeading();}
+    private void refreshHeading(){
+        boolean available=selected!=null&&online.stream().anyMatch(u->u.username().equals(selected));
+        send.setEnabled(available&&!sendBusy&&connectionState==ClientConnectionState.AUTHENTICATED);
+        conversationAvatar.setIcon(ReferenceSkin.avatar(portrait(selected),px(94),false));
+        conversationTitle.setText(selected==null?"选择一位伙伴":name(selected));
+        conversationTitle.setToolTipText(selected==null?"":selected+" · 私人对话");
+        boolean connected=available&&connectionState==ClientConnectionState.AUTHENTICATED;
+        conversationSubtitle.setText(selected==null?"来信，见字如面":(connected?"● 在线":"● 离线"));
+        conversationSubtitle.setForeground(connected?new Color(0x819478):MUTED);
+    }
+    public void onPrivateMessageSent(PrivateMessage message){sendBusy=false;if(message.getReceiver().equals(selected)){stickerComposer.acknowledge(message.getContent());drafts.put(selected,composer.getText());}saveMessage(message);refreshHeading();}
     public void onPrivateMessage(PrivateMessage message){saveMessage(message);}
     private void saveMessage(PrivateMessage message){
         boolean outgoing=message.getSender().equals(currentUser);String peer=outgoing?message.getReceiver():message.getSender();
@@ -209,47 +277,106 @@ public final class ChatWindow extends JFrame implements ClientEventListener {
         PrivateMessage previous=conversation.get(message.getMessageId());
         if(previous==null||!"DELIVERED".equals(previous.getDeliveryStatus())||!"PENDING".equals(message.getDeliveryStatus()))conversation.put(message.getMessageId(),message);
         if(conversation.size()>500)conversation.remove(conversation.keySet().iterator().next());
-        if(!outgoing&&fresh&&!peer.equals(selected))unread.merge(peer,1,Integer::sum);
+        boolean sample=gateway instanceof MockChatGateway mock&&mock.isSampleMessage(message.getMessageId());
+        if(!outgoing&&fresh&&!peer.equals(selected)&&!sample)unread.merge(peer,1,Integer::sum);
         if(peer.equals(selected))renderMessages();userList.repaint();
     }
-    private void renderMessages(){
+
+    private void renderMessages(){renderMessages(true);}
+    private void renderMessages(boolean scrollToEnd){
+        int previousScroll=messageScroll.getVerticalScrollBar().getValue();
         messages.removeAll();
         var conversation=history.get(selected);
         if(conversation==null||conversation.isEmpty()){
-            JPanel empty=vertical(BACKGROUND);empty.setBorder(new EmptyBorder(70,35,70,20));empty.add(new Avatar("笺",66,PALE));gap(empty,22);
-            empty.add(label(selected==null?"每一段对话，都值得期待":"和 "+name(selected)+" 打个招呼吧",22,TEXT));gap(empty,12);empty.add(label("从一句「你好」开始，让想法在这里相遇。",13,MUTED));gap(empty,22);
-            if(selected!=null){JButton hello=button("你好，很高兴在这里见到你。",false);hello.addActionListener(e->{composer.setText("你好，很高兴在这里见到你。");composer.requestFocusInWindow();});empty.add(hello);}messages.add(empty);
+            JPanel empty=clearColumn();empty.setBorder(new EmptyBorder(px(45),px(72),px(25),px(20)));
+            JLabel art=new JLabel(ReferenceSkin.greeting(px(185)));art.setAlignmentX(0);empty.add(art);gap(empty,px(15));
+            JLabel welcome=label(selected==null?"选择联系人，开启一封新信":"和 "+name(selected)+" 打个招呼吧",22,TEXT);
+            welcome.setFont(new Font("SimSun",Font.PLAIN,px(28)));empty.add(welcome);gap(empty,px(20));
+            if(selected!=null){JButton hello=button("让小狐狸替你打个招呼",false);hello.addActionListener(e->stickerComposer.select(com.team.chat.client.sticker.StickerCatalog.GREETING));empty.add(hello);}
+            empty.setAlignmentX(0);messages.add(empty);
         }else{
-            JLabel day=label("今天的对话",11,MUTED);day.setAlignmentX(.5f);messages.add(day);gap(messages,20);
+            String previousSender=null;
             for(var m:conversation.values()){
-                boolean own=m.getSender().equals(currentUser);JPanel row=panel(new BorderLayout(12,0),BACKGROUND);row.setBorder(new EmptyBorder(0,0,18,0));
-                JPanel body=vertical(BACKGROUND);JLabel meta=label((own?"我":name(m.getSender()))+"   "+DateTimeFormatter.ofPattern("HH:mm").format(Instant.ofEpochMilli(m.getTimestamp()).atZone(ZoneId.systemDefault())),11,MUTED);meta.setAlignmentX(0);body.add(meta);gap(body,7);
-                JTextArea bubble=new JTextArea(m.getContent()){
-                    @Override protected void paintComponent(Graphics graphics){Graphics2D g=(Graphics2D)graphics.create();g.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);g.setColor(getBackground());g.fillRoundRect(0,0,getWidth(),getHeight(),18,18);g.dispose();super.paintComponent(graphics);}
-                };bubble.setOpaque(false);bubble.setAlignmentX(0);bubble.setEditable(false);bubble.setLineWrap(true);bubble.setWrapStyleWord(true);bubble.setFont(font(Font.PLAIN,15));bubble.setForeground(TEXT);bubble.setBackground(own?PALE:SURFACE);bubble.setBorder(new EmptyBorder(14,17,14,17));
-                bubble.setSize(new Dimension(390,Integer.MAX_VALUE));Dimension measured=bubble.getPreferredSize();bubble.setPreferredSize(new Dimension(390,Math.max(48,measured.height)));bubble.setMaximumSize(new Dimension(420,Math.max(48,measured.height)));body.add(bubble);
-                if(own){gap(body,5);body.add(label(demo?"演示消息":("DELIVERED".equals(m.getDeliveryStatus())?"服务端标记已送达":"已提交 · 送达待确认"),10,MUTED));}
-                body.setPreferredSize(new Dimension(410,body.getPreferredSize().height));row.add(body,own?BorderLayout.EAST:BorderLayout.WEST);row.setMaximumSize(new Dimension(Integer.MAX_VALUE,row.getPreferredSize().height));messages.add(row);
+                boolean own=m.getSender().equals(currentUser);
+                boolean sticker=com.team.chat.client.sticker.StickerCatalog.parse(m.getContent()).isPresent();
+                boolean continuation=sticker&&m.getSender().equals(previousSender);
+                JPanel row=clear(new BorderLayout());row.setAlignmentX(0);
+                row.setBorder(new EmptyBorder(0,0,sticker?0:px(16),0));
+                int available=Math.max(px(160),Math.min(px(670),messageScroll.getViewport().getWidth()-px(190)));
+                JComponent bubble=MessageContent.view(m.getContent(),own,available,workspaceScale);
+                String messageTime=DateTimeFormatter.ofPattern("HH:mm").format(Instant.ofEpochMilli(m.getTimestamp()).atZone(ZoneId.systemDefault()));
+                bubble.setToolTipText(messageTime+" · "+(own?(demo?"演示消息":("DELIVERED".equals(m.getDeliveryStatus())?"服务端标记已送达":"已提交 · 送达待确认")):name(m.getSender())));
+                JPanel body=clearColumn();body.add(bubble);
+                if(!sticker){
+                    JLabel time=label(DateTimeFormatter.ofPattern("HH:mm").format(Instant.ofEpochMilli(m.getTimestamp()).atZone(ZoneId.systemDefault())),12,new Color(0x91859F));
+                    time.setFont(font(Font.PLAIN,px(18)));time.setBorder(new EmptyBorder(px(2),px(24),0,px(20)));
+                    if(own)time.setHorizontalAlignment(SwingConstants.RIGHT);
+                    time.setToolTipText(own?(demo?"演示消息":("DELIVERED".equals(m.getDeliveryStatus())?"服务端标记已送达":"已提交 · 送达待确认")):name(m.getSender()));
+                    time.setPreferredSize(new Dimension(bubble.getPreferredSize().width,px(22)));
+                    time.setMinimumSize(time.getPreferredSize());time.setMaximumSize(time.getPreferredSize());body.add(time);
+                }
+                body.setPreferredSize(new Dimension(bubble.getPreferredSize().width,body.getPreferredSize().height));
+                JPanel cluster=clear(new BorderLayout(px(13),0));
+                JComponent avatar;
+                if(continuation){avatar=new JPanel();avatar.setOpaque(false);avatar.setPreferredSize(new Dimension(px(82),1));}
+                else{
+                    JLabel portrait=new JLabel(ReferenceSkin.avatar(portrait(m.getSender()),px(82),own));portrait.setVerticalAlignment(SwingConstants.TOP);
+                    portrait.setToolTipText(name(m.getSender()));avatar=portrait;
+                }
+                cluster.add(avatar,own?BorderLayout.EAST:BorderLayout.WEST);cluster.add(body);
+                row.add(cluster,own?BorderLayout.EAST:BorderLayout.WEST);
+                row.setMaximumSize(new Dimension(Integer.MAX_VALUE,row.getPreferredSize().height));messages.add(row);
+                previousSender=m.getSender();
             }
         }
-        messages.add(Box.createVerticalGlue());messages.revalidate();messages.repaint();SwingUtilities.invokeLater(()->messageScroll.getVerticalScrollBar().setValue(messageScroll.getVerticalScrollBar().getMaximum()));
+        messages.add(Box.createVerticalGlue());messages.revalidate();messages.repaint();
+        SwingUtilities.invokeLater(()->messageScroll.getVerticalScrollBar().setValue(scrollToEnd?messageScroll.getVerticalScrollBar().getMaximum():previousScroll));
     }
     public void onGroupMessage(GroupMessage message){
         if(groupWindow==null)return;
         // A group event may have been queued before the login callback installed the child listener.
         // Forward through the persistent listener too; messageId deduplication prevents double display.
         groupWindow.onGroupMessage(message);
-        if(!groupWindow.isVisible())tell("群 "+message.getGroupId()+" 有新消息，点击右上方群聊空间查看",false);
+        if(!groupWindow.isVisible())tell("群 "+message.getGroupId()+" 有新消息，在工具箱中打开群聊空间查看",false);
     }
     public void onFileTransferUpdated(com.team.chat.client.file.FileTransferUpdate update){if(fileWindow!=null)fileWindow.update(update);}
     public void onFileRequest(FileMessage message){if(fileWindow!=null)fileWindow.showFor(null);tell("收到文件邀请，请在文件传输窗口选择接受或拒绝",false);}
     public void onFileProgress(String id,long done,long total){ }
     public void onError(ResultMessage error){finishAuth();sendBusy=false;refreshHeading();String text=error.getCode()==ErrorCode.UNSUPPORTED_MESSAGE?"服务器尚未接入此功能；可切换演示模式体验界面":error.getMessage();loginNotice.setText(text);tell(text,true);}
     public void onDisconnected(Throwable cause){finishAuth();sendBusy=false;online=List.of();filterUsers();refreshHeading();String text=cause==null?"连接已结束":"连接中断或失败，请检查服务端。退出后可重新连接。";loginNotice.setText(text);tell(text,true);}
+
     private final class UserRenderer implements ListCellRenderer<UserSummary>{
         public Component getListCellRendererComponent(JList<? extends UserSummary> list,UserSummary u,int index,boolean chosen,boolean focus){
-            JPanel row=panel(new BorderLayout(12,0),chosen?PALE:SURFACE);row.setBorder(new EmptyBorder(14,10,14,8));row.add(new Avatar(u.nickname().isEmpty()?"友":u.nickname().substring(0,1),42,new Color(0xE5DDF5)),BorderLayout.WEST);
-            JPanel labels=vertical(row.getBackground());labels.add(label(u.nickname(),14,TEXT));gap(labels,4);int n=unread.getOrDefault(u.username(),0);labels.add(label(n>0?n+" 条未读消息":("BUSY".equals(u.status())?"忙碌 · 稍后回复":"在线 · 可以聊聊"),11,MUTED));row.add(labels);return row;
+            JPanel row=new JPanel(new BorderLayout(px(15),0)){
+                @Override protected void paintComponent(Graphics graphics){
+                    if(chosen){Graphics2D g=ReferenceSkin.quality(graphics);ReferenceSkin.surface(g,2,getWidth(),getHeight());g.dispose();}
+                }
+            };row.setOpaque(false);row.setBorder(new EmptyBorder(px(10),px(12),px(5),px(15)));
+            row.add(new JLabel(ReferenceSkin.avatar(portrait(u.username()),px(94),false)),BorderLayout.WEST);
+            JPanel text=clearColumn();JPanel first=clear(new BorderLayout());first.setAlignmentX(0);
+            JLabel nick=label(u.nickname(),18,new Color(0xFBF5F0));nick.setFont(new Font("SimSun",Font.BOLD,px(31)));first.add(nick);
+            var records=history.get(u.username());PrivateMessage last=records==null||records.isEmpty()?null:new ArrayList<>(records.values()).get(records.size()-1);
+            String stamp="";
+            if(last!=null){
+                var date=Instant.ofEpochMilli(last.getTimestamp()).atZone(ZoneId.systemDefault());
+                stamp=date.toLocalDate().equals(LocalDate.now())?date.format(DateTimeFormatter.ofPattern("HH:mm")):
+                    date.toLocalDate().equals(LocalDate.now().minusDays(1))?"昨天":date.format(DateTimeFormatter.ofPattern("E",Locale.CHINA));
+            }
+            JLabel time=label(stamp,11,new Color(0xD2C7DF));time.setFont(font(Font.PLAIN,px(17)));first.add(time,BorderLayout.EAST);
+            first.setMaximumSize(new Dimension(Integer.MAX_VALUE,px(43)));first.setPreferredSize(new Dimension(px(210),px(43)));
+            text.add(first);gap(text,px(7));
+            PrivateMessage preview=last;
+            if(last!=null&&gateway instanceof MockChatGateway mock&&mock.isSampleMessage(last.getMessageId())&&com.team.chat.client.sticker.StickerCatalog.parse(last.getContent()).isPresent()){
+                for(var message:records.values())if(com.team.chat.client.sticker.StickerCatalog.parse(message.getContent()).isEmpty())preview=message;
+            }
+            String summary=preview==null?("BUSY".equals(u.status())?"忙碌 · 稍后回复":"在线 · "+u.username()):com.team.chat.client.sticker.StickerCatalog.summary(preview.getContent()).replace('\n',' ');
+            if(summary.length()>12)summary=summary.substring(0,12)+"…";
+            JLabel snippet=label(summary,12,new Color(0xD8D0E2));snippet.setFont(new Font("SimSun",Font.PLAIN,px(22)));
+            snippet.setMaximumSize(new Dimension(Integer.MAX_VALUE,px(31)));text.add(snippet);
+            row.add(text);int n=unread.getOrDefault(u.username(),0);
+            if(n>0){time.setText(n>99?"99+":String.valueOf(n));time.setForeground(new Color(0xFFF7EB));time.setOpaque(true);time.setBackground(new Color(0xAD563E));time.setBorder(new EmptyBorder(0,px(5),0,px(5)));row.setToolTipText(n+" 条未读消息");}
+            row.getAccessibleContext().setAccessibleName(u.nickname()+"，"+summary+(n>0?"，"+n+"条未读":""));
+            return row;
         }
     }
 }

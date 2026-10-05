@@ -85,6 +85,17 @@ class ProductionHistoryTest {
             assertFalse(result.getMessage().contains("SQL"));assertFalse(result.getMessage().contains("unavailable"));
         }
     }
+    @Test void stickerTextSurvivesPrivateAndGroupSocketPersistence() throws Exception {
+        String token=com.team.chat.client.sticker.StickerCatalog.ALL.get(0).token();
+        try(var a=new Peer("alice");var b=new Peer("bob")){
+            a.out.writeObject(new PrivateMessage("alice","bob",token));a.out.flush();
+            var privatePage=a.query(MessageType.PRIVATE_CHAT,"bob",0,30,null);
+            assertEquals(List.of(token),privatePage.getEntries().stream().map(HistoryEntry::content).toList());
+            a.out.writeObject(new GroupMessage("alice",group,token));a.out.flush();
+            var groupPage=a.query(MessageType.GROUP_CHAT,null,group,30,null);
+            assertEquals(List.of(token),groupPage.getEntries().stream().map(HistoryEntry::content).toList());
+        }
+    }
     @Test void memoryHistoryAlsoFiltersTextBeforePagination() throws Exception {
         var memory=new MemoryMessageRepository();
         memory.save(record(1,"alice","bob",null,"PRIVATE_CHAT"));memory.save(record(2,"alice","bob",null,"FILE_REQUEST"));

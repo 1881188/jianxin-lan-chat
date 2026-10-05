@@ -1,0 +1,25 @@
+Final approved postal client artwork — 2026-10-05
+Method: built-in imagegen image editing.
+Palette/layout reference: user-approved codex-clipboard-fac11f0d-d306-4cd5-9900-5c42040b916e.png.
+Runtime resources: reference-scene-v6.png, reference-surfaces-v4.png, reference-fox-v5.png; other avatars retain reference-avatars-v3.png. Latest prompts are in reference-v5-skin-prompts.txt and reference-v6-skin-prompt.txt.
+
+SCENE PROMPT
+Use case: precise-object-edit / production UI background extraction. Edit this exact approved 1536x1024 UI into its EMPTY STATIC BACKGROUND PLATE for a real Java Swing client. Preserve exact geometry, colors, smooth fine paper fibers, cut-paper edges, rounded outer top corners, thin top scenery band ending y65, main sidebar division x432, right cream sheet, bottom composer area and ~58px bottom border. Do not alter the approved bright navy/orange/lilac palette or artwork.
+KEEP the brand “见信 / 纸城邮局” and FOUR upward-right sloping postal waves in the navy sidebar above search. KEEP top landscape, small upper-left twig, right-weighted houses/bridge, the faint upper-right postmark, faint background town watermark, full slightly lowered lower-left fox/mailbox/parcels on EXACTLY TWO stone layers, remaining foliage and folds. Keep all static panel outlines and fine shadows.
+REMOVE ALL DYNAMIC CONTENT:
+- Search field x59 y181 w348 h57: KEEP only empty rounded outline and dark paper interior; remove magnifier and placeholder text.
+- Entire contact list x48 y247 through y715: REMOVE selected purple card entirely, all 4 avatars including white stamp frames, all names/snippets/times. Reconstruct continuous smooth navy paper. This must be EMPTY navy area with no ghost boxes.
+- Header x471..1120 y95..194: remove stamp avatar, contact name and online dot/text. Reconstruct smooth light ivory header paper. KEEP divider at y199.
+- Toolbox at x1265 y118 w151 h60: KEEP its plain empty cream paper button and shadow; REMOVE briefcase icon and 工具箱 text.
+- Whole conversation x466..1488 y220..813: REMOVE ALL chat bubbles, avatars, timestamps, message text and the CENTRAL fox sticker. Seamlessly restore smooth ivory paper with the exact faint town watermark. Only the decorative lower-left fox outside the chat is retained.
+- Composer x473 y848 w811 h87: KEEP the long plain ivory paper input surface, shadow and folded envelope corner at left. Remove paperclip, placeholder, smile icon and vertical separators.
+- Orange send button x1297 y849 w180 h85: KEEP plain orange paper rectangle and subtle shadow, REMOVE BOTH paper-plane icon and 发送 text.
+All retained positions must remain precise so real components fit. NO replacement symbols, ghost text, UI mock labels or new decorations. No texture roughening, no color grading, no rescaling. Only brand title/waves remain as typography. Output one exact full-size ready-to-use empty scene plate.
+
+SURFACE ATLAS PROMPT
+Use case: production sprite atlas / asset extraction. Use this approved UI as the sole reference for material, color and style. Create ONE 1536x1024 TRUE TRANSPARENT PNG containing FOUR independent empty UI paper surfaces in a precise 2x2 equal-cell atlas. Absolutely no background, no checkerboard painted into pixels, no solid rectangles behind the assets. Each cell is 768x512 and has generous transparent padding; center the relevant surface entirely within its cell.
+Top-left: empty warm ivory message bubble matching reference, organic delicately torn paper edge with small left-pointing paper tail, broad aspect about 3.2:1, finely fibrous FLAT matte center, thin physical paper edge, very light natural contact shadow only.
+Top-right: empty pale lavender outgoing message bubble matching reference, small right-pointing tail, same aspect, smooth paper face, no text.
+Bottom-left: selected-contact card of richer lavender matching reference's 林溪 selection row, aspect about3.2:1, softly clipped/rounded paper corners and thin external shadow. Add ONLY 3–5 gentle shallow irregular paper creases near top/bottom edges and corners. Keep middle mostly FLAT for readable text. No repeating polygonal embossing, big crumples or lumpy bumps. It should feel slightly handled paper.
+Bottom-right: plain orange-red paper send-button surface matching the approved bright orange of the reference, slightly rounded rectangle about2.1:1, flat fine matte paper face, no icon/text.
+IMPORTANT: retain original approved lively navy/lilac/ivory/orange color language; no darker/desaturated recoloring. No letters, text, icons, avatars, drawn borders, labels, grid lines or annotations. Preserve paper depth only in thin cut edges and subtle short shadows. The outer regions of all 4 cells must have actual alpha=0 transparency, not a glow covering the full cell; no opaque background. Assets should be large within cells but isolated with padding.
