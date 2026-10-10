@@ -30,6 +30,9 @@ public final class ChatServer implements AutoCloseable {
     private final Set<ClientSession> connections = ConcurrentHashMap.newKeySet();
     private final ThreadPoolExecutor workers;
     private final ThreadPoolExecutor broadcasts;
+    private final ScheduledExecutorService heartbeatMonitor;
+    private final long inactivityTimeoutNanos;
+    private final int heartbeatScanMillis;
     private final CountDownLatch stopped = new CountDownLatch(1);
     private volatile boolean running;
     private boolean started;
@@ -54,10 +57,24 @@ public final class ChatServer implements AutoCloseable {
     /** Port 0 is allowed for tests; actual bound ports are available after start(). */
     public ChatServer(InetAddress bindAddress, int tcpPort, int udpPort, int maxClients,
                       int handshakeTimeoutMillis, MessageRouter router, SessionManager sessions) {
+        this(bindAddress, tcpPort, udpPort, maxClients, handshakeTimeoutMillis, router, sessions,
+                ProtocolConstants.INACTIVITY_TIMEOUT_MILLIS, ProtocolConstants.HEARTBEAT_SCAN_MILLIS);
+    }
+
+    /** Shorter heartbeat timings allow real-socket tests without changing production defaults. */
+    public ChatServer(InetAddress bindAddress, int tcpPort, int udpPort, int maxClients,
+                      int handshakeTimeoutMillis, MessageRouter router, SessionManager sessions,
+                      int inactivityTimeoutMillis, int heartbeatScanMillis) {
+        if (inactivityTimeoutMillis <= 0 || heartbeatScanMillis <= 0 || heartbeatScanMillis >= inactivityTimeoutMillis) {
+            throw new IllegalArgumentException("Invalid heartbeat configuration");
+        }
         if (tcpPort < 0 || tcpPort > 65535 || udpPort < 0 || udpPort > 65535
                 || maxClients < 1 || handshakeTimeoutMillis < 1) {
             throw new IllegalArgumentException("Invalid server configuration");
         }
+        this.inactivityTimeoutNanos = TimeUnit.MILLISECONDS.toNanos(inactivityTimeoutMillis);
+        this.heartbeatScanMillis = heartbeatScanMillis;
+        heartbeatMonitor = Executors.newSingleThreadScheduledExecutor(namedThreads("chat-heartbeat-"));
         this.bindAddress = bindAddress;
         this.requestedTcpPort = tcpPort;
         this.requestedUdpPort = udpPort;
@@ -87,6 +104,8 @@ public final class ChatServer implements AutoCloseable {
                 discovery = new UdpDiscoveryServer(bindAddress, requestedUdpPort, listener.getLocalPort());
                 discovery.start();
                 running = true;
+                heartbeatMonitor.scheduleWithFixedDelay(this::expireInactiveConnections,
+                        heartbeatScanMillis, heartbeatScanMillis, TimeUnit.MILLISECONDS);
                 acceptThread = new Thread(this::acceptLoop, "chat-tcp-accept");
                 acceptThread.start();
             } catch (IOException | RuntimeException failure) {
@@ -229,12 +248,18 @@ public final class ChatServer implements AutoCloseable {
         if (running) broadcasts.execute(sessions::broadcastOnlineUsers);
     }
 
+    private void expireInactiveConnections() {
+        if (running) connections.forEach(session -> session.closeIfInactive(inactivityTimeoutNanos));
+        // serve() observes the closed socket, removes identity and broadcasts the updated roster.
+    }
+
     @Override public void close() {
         synchronized (lifecycleLock) {
             if (closed) return;
             closed = true;
             running = false;
         }
+        heartbeatMonitor.shutdownNow();
         if (listener != null) {
             try { listener.close(); } catch (IOException ignored) { }
         }
@@ -257,6 +282,7 @@ public final class ChatServer implements AutoCloseable {
     public boolean awaitTermination(long timeout, TimeUnit unit) throws InterruptedException {
         long deadline = System.nanoTime() + unit.toNanos(timeout);
         if (!workers.awaitTermination(Math.max(0, deadline - System.nanoTime()), TimeUnit.NANOSECONDS)) return false;
+        if (!heartbeatMonitor.awaitTermination(Math.max(0, deadline - System.nanoTime()), TimeUnit.NANOSECONDS)) return false;
         if (!broadcasts.awaitTermination(Math.max(0, deadline - System.nanoTime()), TimeUnit.NANOSECONDS)) return false;
         if (fileTransfers != null && !fileTransfers.awaitTermination(Math.max(0, deadline - System.nanoTime()), TimeUnit.NANOSECONDS)) return false;
         Thread accept = acceptThread;

@@ -16,6 +16,11 @@ public final class ChatClient extends AbstractChatGateway {
     private final ScheduledExecutorService deadlines = Executors.newSingleThreadScheduledExecutor(r -> new Thread(r, "chat-client-timeouts"));
     private final int timeoutMillis;
     private final int discoveryPort;
+    private final int heartbeatIntervalMillis;
+    private final long inactivityTimeoutNanos;
+    private ScheduledFuture<?> heartbeatTask;
+    private boolean heartbeatQueued;
+    private long lastReceivedNanos;
     private final Object guard = new Object();
     private long generation;
     private Socket socket;
@@ -29,6 +34,13 @@ public final class ChatClient extends AbstractChatGateway {
 
     public ChatClient() { this(3000, ProtocolConstants.UDP_PORT); }
     public ChatClient(int timeoutMillis, int discoveryPort) {
+        this(timeoutMillis, discoveryPort, ProtocolConstants.HEARTBEAT_INTERVAL_MILLIS,
+                ProtocolConstants.INACTIVITY_TIMEOUT_MILLIS);
+    }
+    ChatClient(int timeoutMillis, int discoveryPort, int heartbeatIntervalMillis, int inactivityTimeoutMillis) {
+        if (heartbeatIntervalMillis <= 0 || inactivityTimeoutMillis <= heartbeatIntervalMillis) throw new IllegalArgumentException();
+        this.heartbeatIntervalMillis = heartbeatIntervalMillis;
+        this.inactivityTimeoutNanos = TimeUnit.MILLISECONDS.toNanos(inactivityTimeoutMillis);
         if (timeoutMillis < 1 || discoveryPort < 1 || discoveryPort > 65535) throw new IllegalArgumentException();
         this.timeoutMillis = timeoutMillis;
         this.discoveryPort = discoveryPort;
@@ -102,17 +114,42 @@ public final class ChatClient extends AbstractChatGateway {
             synchronized (guard) {
                 if (!current(epoch)) { candidate.close(); return; }
                 output = out;
+                lastReceivedNanos = System.nanoTime();
+                heartbeatTask = deadlines.scheduleWithFixedDelay(() -> heartbeat(epoch),
+                        heartbeatIntervalMillis, heartbeatIntervalMillis, TimeUnit.MILLISECONDS);
                 transition(ClientConnectionState.CONNECTED);
             }
             new Thread(() -> receive(in, epoch), "chat-client-reader-" + epoch).start();
         } catch (IOException | RuntimeException failure) { disconnect(epoch, failure); }
     }
+    /** Coalesce to one queued heartbeat; the existing writer retains sole ownership of the stream. */
+    private void heartbeat(long epoch) {
+        synchronized (guard) {
+            if (!current(epoch) || output == null) return;
+            if (System.nanoTime() - lastReceivedNanos >= inactivityTimeoutNanos) {
+                disconnect(epoch, new SocketTimeoutException("服务器响应超时，请重新连接"));
+                return;
+            }
+            if (heartbeatQueued) return;
+            heartbeatQueued = true;
+        }
+        enqueue(() -> {
+            try {
+                synchronized (guard) { if (!current(epoch)) return; }
+                sendNow(new SystemMessage(MessageType.HEARTBEAT, "guest"), epoch);
+            } finally {
+                synchronized (guard) { if (current(epoch)) heartbeatQueued = false; }
+            }
+        });
+    }
+
     private void receive(ObjectInputStream in, long epoch) {
         try {
             while (current(epoch)) {
                 ChatMessage message = IncomingMessages.validate(in.readObject());
                 synchronized (guard) {
                     if (!current(epoch)) return;
+                    lastReceivedNanos = System.nanoTime();
                     switch (message.getType()) {
                         case REGISTER_RESULT -> { pendingAuth = false; emit(l -> l.onRegisterResult((ResultMessage) message)); }
                         case LOGIN_RESULT -> {
@@ -251,6 +288,8 @@ public final class ChatClient extends AbstractChatGateway {
         synchronized (guard) {
             if (generation != epoch) return;
             generation++;
+            if (heartbeatTask != null) heartbeatTask.cancel(false);
+            heartbeatTask = null; heartbeatQueued = false;
             historyRequests.clear();
             var previousFiles = files; files = null;
             if (previousFiles != null) previousFiles.close();

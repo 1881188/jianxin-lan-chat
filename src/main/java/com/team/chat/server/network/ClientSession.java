@@ -27,6 +27,7 @@ public final class ClientSession implements AutoCloseable {
     private volatile boolean closed;
     private volatile String username;
     private volatile long lastActiveAt = System.currentTimeMillis();
+    private long lastActivityNanos = System.nanoTime();
 
     /** Creates/flushed output first. The stream-header handshake has a five-second timeout. */
     public ClientSession(Socket socket) throws IOException {
@@ -46,6 +47,7 @@ public final class ClientSession implements AutoCloseable {
             input = new ObjectInputStream(socket.getInputStream());
             input.setObjectInputFilter(SessionProtocol::filter);
             socket.setSoTimeout(previousTimeout);
+            lastActivityNanos = System.nanoTime();
         } catch (IOException | RuntimeException failure) {
             try { socket.close(); } catch (IOException closeFailure) { failure.addSuppressed(closeFailure); }
             throw failure;
@@ -84,7 +86,11 @@ public final class ClientSession implements AutoCloseable {
                     }
                     throw new ProtocolException("Unsupported protocol version");
                 }
-                lastActiveAt = System.currentTimeMillis();
+                synchronized (lifecycleLock) {
+                    if (closed) throw new IOException("Session is closed");
+                    lastActiveAt = System.currentTimeMillis();
+                    lastActivityNanos = System.nanoTime();
+                }
                 return message;
             }
         } catch (ClassNotFoundException failure) {
@@ -128,10 +134,18 @@ public final class ClientSession implements AutoCloseable {
 
     /** Closing the socket first unblocks pending reads/writes without acquiring either I/O lock. */
     @Override
-    public void close() {
+    public void close() { closeConnection(0); }
+
+    /** Monotonic deadline; serializes expiry with received activity, never waits for I/O locks. */
+    public boolean closeIfInactive(long timeoutNanos) {
+        if (timeoutNanos <= 0) throw new IllegalArgumentException("timeoutNanos must be positive");
+        return closeConnection(timeoutNanos);
+    }
+
+    private boolean closeConnection(long timeoutNanos) {
         List<Runnable> listeners;
         synchronized (lifecycleLock) {
-            if (closed) return;
+            if (closed || (timeoutNanos > 0 && System.nanoTime() - lastActivityNanos < timeoutNanos)) return false;
             closed = true;
             listeners = List.copyOf(closeListeners);
             closeListeners.clear();
@@ -143,5 +157,6 @@ public final class ClientSession implements AutoCloseable {
                         "Session close listener failed", failure);
             }
         }
+        return true;
     }
 }

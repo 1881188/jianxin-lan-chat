@@ -2,16 +2,16 @@
 
 基于 JDK 17、Maven、Swing、TCP / UDP 和 SQLite JDBC 的局域网聊天项目。
 
-**当前界面联调版本：[feat/client-postal-ui](https://github.com/YDZ-R/java-chat-system/tree/feat/client-postal-ui)。** 基于 A/B/C 文件传输整合提交 `1198be2`，包含正式注册登录、在线联系人、私聊、固定群聊天、历史分页和文件收发，并应用 C 最新确认的剪纸邮局界面。默认分支不一定包含这些成果。
+**当前统一联调版本：[codex/heartbeat-integration](https://github.com/YDZ-R/java-chat-system/tree/codex/heartbeat-integration)。** 基于 A/B/C 文件传输整合提交 `1198be2`，包含正式注册登录、在线联系人、私聊、固定群聊天、历史分页和文件收发，并应用 C 最新确认的剪纸邮局界面。默认分支不一定包含这些成果。
 
 ## A、B 获取同一套界面
 
-1. 打开上面的分支页面，确认分支为 `feat/client-postal-ui`，再下载 ZIP；已有开发项目时解压到新文件夹。
+1. 打开上面的分支页面，确认分支为 `codex/heartbeat-integration`，再下载 ZIP；已有开发项目时解压到新文件夹。
 2. 用 JDK 17 将含 `pom.xml` 的目录作为 Maven 项目导入 Eclipse 或 IDEA。完整保留 `src/main/resources`，界面插图和表情均已随源码提供。
 3. 运行 `com.team.chat.client.ClientMain`，Program arguments 填 `--real`。
 4. 连接 A 的服务器当前 WLAN IPv4 / TCP 5050，或使用自动发现；两台客户端登录不同账号。
 
-真实连接与演示模式共用界面；真实联系人、昵称和消息由服务器提供，截图中的示例聊天只出现在演示模式。A 的服务器已使用 `codex/file-transfer-integration` / `1198be2` 时，本次界面更新不需要改公共协议或数据库。详细交接见 [C 客户端界面联调说明](docs/client-ui-handoff.md)。
+真实连接与演示模式共用界面；真实联系人、昵称和消息由服务器提供，截图中的示例聊天只出现在演示模式。A 的服务器已使用 `codex/file-transfer-integration` / `1198be2` 时，心跳整合沿用已有 HEARTBEAT 类型和数据库接口，客户端与服务器都应更新为当前统一分支。详细交接见 [C 客户端界面联调说明](docs/client-ui-handoff.md)。
 
 ## 构建和启动
 
@@ -49,10 +49,19 @@ Eclipse：File → Import → Maven → Existing Maven Projects，选择含 `pom
 
 工具箱提供群聊、查看历史、文件传输和退出登录；群聊仍通过已加入的群号打开。本轮界面更新不新增创建群、加入群或用户自定义头像功能。表情以版本化文本标记通过原有私聊/群聊协议传输，两端更新后显示图片，旧客户端可按文字显示。
 
-本地自动化构建和界面检查不代替跨电脑验收。多机时需要确认私聊、群聊、历史分页与表情恢复，以及文件接受、拒绝、取消和完成状态；文件进度 100% 不等于服务端确认完成。
+已通过的私聊、群聊、表情历史和文件增量验收见 [新版界面验收记录](docs/postal-ui-integration.md)，无需因 UI 更新全量重做。此次只补心跳空闲与失联恢复验收；其他未确认的边界场景见 [需求核对与收尾分工](docs/requirements-audit.md)。文件进度 100% 不等于服务端确认完成。
+
+## 心跳与连接恢复
+
+真实客户端连接后每 15 秒通过原 TCP 对象流发送 HEARTBEAT；服务器每 5 秒检查连接，连续 60 秒未收到有效消息则关闭并清理在线身份。普通聊天和文件等有效请求也刷新活动时间。客户端连续 60 秒收不到有效服务器消息，会在下一次心跳检查时显示断线提示；恢复网络后仍需重新连接和登录。旧客户端没有定时心跳，空闲时可能被新版服务器清理，三人须统一更新。
+
+规则、测试及逐步验收见 [心跳整合说明](docs/heartbeat-integration.md)。
 
 ## 交接与设计记录
 
+- [需求核对与收尾分工](docs/requirements-audit.md)
+- [心跳整合说明](docs/heartbeat-integration.md)
+- [新版界面验收记录](docs/postal-ui-integration.md)
 - [C 客户端界面联调说明](docs/client-ui-handoff.md)
 - [当前界面实现与验证记录](docs/client-reference-skin.md)
 - [文件传输正式整合与多机验收](docs/file-transfer-integration.md)
@@ -63,4 +72,4 @@ Eclipse：File → Import → Maven → Existing Maven Projects，选择含 `pom
 - [客户端接口](docs/client-contracts.md)
 - [公共协议](docs/protocol-v1.md)
 
-阶段文档保留当时的实现与验收状态；当前界面版本以本页与 C 交接说明为准。本次提交在界面分支中，尚未合并到 `develop/main`。
+阶段文档保留当时的实现与验收状态；当前统一版本以本页为准，C 原分支保留界面交接基线。本次提交在联调分支中，尚未合并到 `develop/main`。

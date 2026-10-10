@@ -232,6 +232,50 @@ class ChatServerTest {
         assertTrue(sessions.onlineUsers().isEmpty());
     }
 
+    @Test void inactiveAuthenticatedConnectionIsRemovedAndIdentityCanLoginAgain() throws Exception {
+        var sessions = new SessionManager();
+        var router = controlRouter();
+        router.register(MessageType.LOGIN, LoginMessage.class, (session, message) -> {
+            sessions.bind(message.getUsername(), session);
+            try { session.send(new ResultMessage(MessageType.LOGIN_RESULT, true, ErrorCode.OK, "fixture")); }
+            catch (IOException failure) { throw new NetworkException("send", failure); }
+        });
+        var server = new ChatServer(LOOPBACK, 0, 0, 2, 500, router, sessions, 800, 25);
+        server.start();
+        try (var idle = new Peer(server.tcpPort()); var observer = new Peer(server.tcpPort())) {
+            idle.send(new LoginMessage("bob", "fixture"));
+            assertTrue(((ResultMessage) idle.read()).isSuccess());
+            observer.send(new LoginMessage("alice", "fixture"));
+            assertTrue(((ResultMessage) observer.read()).isSuccess());
+            server.requestOnlineUsersBroadcast();
+            assertEquals(2, ((OnlineUsersMessage) observer.read()).getUsers().size());
+            assertEquals(2, ((OnlineUsersMessage) idle.read()).getUsers().size());
+            // Keep only observer alive with ordinary validated traffic, without HEARTBEAT.
+            // Its already-authenticated LOGIN receives INVALID_REQUEST but still proves peer activity.
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(4);
+            boolean sawRemoval = false;
+            while (System.nanoTime() < deadline && !sawRemoval) {
+                observer.send(new LoginMessage("alice", "fixture"));
+                Object reply = observer.read();
+                if (reply instanceof OnlineUsersMessage online) {
+                    assertEquals(List.of("alice"), online.getUsers().stream().map(UserSummary::username).toList());
+                    sawRemoval = true;
+                } else {
+                    assertEquals(ErrorCode.INVALID_REQUEST, ((ResultMessage) reply).getCode());
+                    Thread.sleep(100);
+                }
+            }
+            assertTrue(sawRemoval, "Remaining user must receive automatic offline roster");
+            assertTrue(sessions.find("bob").isEmpty());
+            assertThrows(IOException.class, idle::read);
+            try (var replacement = new Peer(server.tcpPort())) {
+                replacement.send(new LoginMessage("bob", "fixture"));
+                assertTrue(((ResultMessage) replacement.read()).isSuccess());
+                assertTrue(sessions.find("bob").isPresent());
+            }
+        } finally { stop(server); }
+    }
+
     @Test void logoutClosesConnectionWithoutStoppingServer() throws Exception {
         var server = start(controlRouter(), new SessionManager(), 2);
         try (var peer = new Peer(server.tcpPort())) {
