@@ -41,3 +41,13 @@ B/C 运行 src/main/java → com.team.chat.client → ClientMain.java：右键 �
 先发一个不含个人信息的小 txt 文件：打开文件传输窗口，选择对方账号和文件；接收方接受并选择未存在的保存文件名。核对双方显示完成、文件内容相同、Navicat file_record 为 COMPLETED。然后逐项验证反向、拒绝、取消、断线重连、空文件、10 MiB 文件及边传边聊。不要把“等待校验”或进度 100% 当成成功。
 
 多机验收仍待用户与队友实际执行；跨电脑历史分页/去重也保留待验收。main/develop 尚未合并本轮整合。
+
+## 2026-10-10 后续验收：空文件（用户反馈）
+
+当前统一版本 codex/heartbeat-integration，代码基线 5c7f1d9。历史版本号及测试数量保留为当时记录，不代表当前总数。
+
+用户使用 .tools/acceptance-fixtures/空文件测试.txt 发起双机传输，确认对方正常接收，并在文件属性中确认大小为 0 字节。本轮未单独反馈发送/接收双方的最终完成提示，不能代替数据库 COMPLETED 核对。0 字节文件接收与大小检查通过；10 MiB 边界及超限拒绝仍待手工验证。
+
+本轮排除旧 Eclipse 编译环境问题：项目开启 --release 且编译级别 16 时 HexFormat 不可解析。取消 --release 后仍失败，进一步发现编译库为 JavaSE-16，虽然运行配置已经使用 JDK 17。已将 A 本机项目编译库明确指向已安装 JDK 17，关闭三个旧 ClientMain、重新编译；JDK 17 直接调用空文件 prepare 得到大小 0 和标准空内容 SHA-256。用户刷新/清理并重新启动后，确认接收成功。公共协议、摘要校验和文件实现没有因此修改。
+
+Eclipse 修复细节见 [JDK 17 编译与运行配置](eclipse-jdk17-troubleshooting.md)。本机 .classpath/.settings 属于忽略的本地配置，不上传并覆盖队友环境。本次只补验收记录，未重新执行全量单元测试。
