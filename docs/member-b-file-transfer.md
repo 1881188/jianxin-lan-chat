@@ -2,6 +2,10 @@
 
 分支：`feat/file-transfer-persistence`，基线：A 的 `codex/file-transfer-server`。
 
+本文保留 2026-09-21 的阶段交接。A 已在 `1198be2` 完成正式接线，当前统一
+版本为 `codex/heartbeat-integration`；下面的适配器说明不再是待办。
+2026-10-11 的核对、数据库设计和展示步骤见 [B 收尾交接](member-b-final-handoff.md)。
+
 ## 已完成
 
 - `FileTransferService.create`：将认证后的 `FILE_REQUEST` 消息和 `file_record`
