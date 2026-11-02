@@ -6,7 +6,7 @@ import java.io.*;
 import java.util.*;
 
 final class IncomingMessages {
-    private static final Set<Class<?>> ALLOWED = Set.of(ChatMessage.class, ResultMessage.class,
+    private static final Set<Class<?>> ALLOWED = Set.of(ChatMessage.class, GroupResultMessage.class, GroupSummary.class, GroupAction.class, ResultMessage.class,
             OnlineUsersMessage.class, PrivateMessage.class, GroupMessage.class, FileMessage.class,
             FileStatusMessage.class, FileTransferStatus.class,
             HistoryResultMessage.class, HistoryEntry.class, HistoryCursor.class,
@@ -29,6 +29,10 @@ final class IncomingMessages {
                         && r.getCode() != null && r.getMessage() != null
                         && r.isSuccess() == (r.getCode() == ErrorCode.OK)
                         && (m.getType() != MessageType.ERROR || !r.isSuccess());
+                case GROUP_RESULT -> {
+                    if (!(m instanceof GroupResultMessage g)) yield false;
+                    g.validateFields(); yield true;
+                }
                 case FILE_STATUS -> {
                     if (!(m instanceof FileStatusMessage f)) yield false;
                     f.validateFields(); yield true;

@@ -185,12 +185,12 @@ public final class ChatServer implements AutoCloseable {
     private void dispatch(ClientSession session, ChatMessage message) {
         MessageType type = message.getType();
         if (type == MessageType.ERROR) { session.close(); return; } // Never create an ERROR reply loop.
-        if (type == MessageType.LOGIN_RESULT || type == MessageType.REGISTER_RESULT || type == MessageType.ONLINE_USERS || type == MessageType.HISTORY_RESULT || type == MessageType.FILE_STATUS) {
+        if (type == MessageType.LOGIN_RESULT || type == MessageType.REGISTER_RESULT || type == MessageType.ONLINE_USERS || type == MessageType.HISTORY_RESULT || type == MessageType.FILE_STATUS || type == MessageType.GROUP_RESULT) {
             replyRequestError(session, message, ErrorCode.INVALID_REQUEST);
             return;
         }
         boolean requiresLogin = switch (type) {
-            case FILE_ABORT, HISTORY_REQUEST, PRIVATE_CHAT, GROUP_CHAT, FILE_REQUEST, FILE_ACCEPT, FILE_REJECT, FILE_DATA, FILE_COMPLETE -> true;
+            case GROUP_REQUEST, FILE_ABORT, HISTORY_REQUEST, PRIVATE_CHAT, GROUP_CHAT, FILE_REQUEST, FILE_ACCEPT, FILE_REJECT, FILE_DATA, FILE_COMPLETE -> true;
             default -> false;
         };
         if (requiresLogin && session.username().isEmpty()) {
@@ -221,7 +221,12 @@ public final class ChatServer implements AutoCloseable {
     }
 
     private void replyRequestError(ClientSession session, ChatMessage request, ErrorCode code) {
-        if (request instanceof HistoryRequestMessage h) {
+        if (request instanceof com.team.chat.common.model.GroupRequestMessage g) {
+            try {
+                session.send(new com.team.chat.common.model.GroupResultMessage(g.getMessageId(), g.getAction(),
+                        g.getGroupId(), code, "Group request failed: " + code.name(), java.util.List.of(), java.util.List.of()));
+            } catch (IOException | RuntimeException failure) { session.close(); }
+        } else if (request instanceof HistoryRequestMessage h) {
             try {
                 session.send(new HistoryResultMessage(h.getMessageId(), h.getConversationType(),
                         h.getPeerUsername(), h.getGroupId(), code, "History request failed: " + code.name(),

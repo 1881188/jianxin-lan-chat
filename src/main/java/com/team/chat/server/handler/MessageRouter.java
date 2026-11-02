@@ -55,6 +55,8 @@ public final class MessageRouter {
 
     private static Class<? extends ChatMessage> expectedClass(MessageType type) {
         return switch (type) {
+            case GROUP_REQUEST -> GroupRequestMessage.class;
+            case GROUP_RESULT -> GroupResultMessage.class;
             case HISTORY_REQUEST -> HistoryRequestMessage.class;
                 case HISTORY_RESULT -> HistoryResultMessage.class;
                 case FILE_STATUS -> FileStatusMessage.class;

@@ -4,6 +4,10 @@
 
 **当前统一联调版本：[codex/heartbeat-integration](https://github.com/YDZ-R/java-chat-system/tree/codex/heartbeat-integration)。** 基于 A/B/C 文件传输整合提交 `1198be2`，包含正式注册登录、在线联系人、私聊、固定群聊天、历史分页和文件收发，并应用 C 最新确认的剪纸邮局界面。默认分支不一定包含这些成果。
 
+## 新功能开发分支
+
+用户已决定增加动态群管理、私聊/群聊离线投递和自动重连。开发使用 [codex/extended-features](https://github.com/YDZ-R/java-chat-system/tree/codex/extended-features)，当前只包含群管理公共协议基础，尚不能验收三项完整功能。原稳定分支继续保留。B/C 开发分工、现有 DTO 和后续待对接接口见 [新增功能交接](docs/extended-features-handoff.md)，状态见 [开发记录](docs/extended-features-status.md)。
+
 ## A、B 获取同一套界面
 
 1. 打开上面的分支页面，确认分支为 `codex/heartbeat-integration`，再下载 ZIP；已有开发项目时解压到新文件夹。
