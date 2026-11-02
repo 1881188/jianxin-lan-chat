@@ -75,3 +75,15 @@ void disbandGroup(String username, long groupId);
 现有 242 项基线测试不证明新功能完成。本轮群协议的新增测试覆盖序列化、反序列化过滤/重新校验、错误不泄露数据、响应关联、不可变集合、未登录/伪造响应方向检查；协议定向测试 49 项、完整 verify 267 项全部通过，0 失败/错误/跳过；构建详情见 [开发记录](extended-features-status.md)。
 
 阶段一业务、界面尚待 B/C 和 A 接线；离线补发、应用确认、恢复令牌及客户端自动重连尚未实现。三项已加入交付清单，不再提前安排“全部完成”的最终发布。不要将计划文档当成已上线功能或教师新增硬性原题。
+
+## A 后续提交：群管理请求处理器（2026-11-02）
+
+新增 GroupManagementHandler 与 server.group.GroupManagementOperations。后者是 A 用于适配 B 业务的内部边界，六个方法与上文建议的 B GroupService 方法相同。B 无需依赖 server 包或实现该接口；B 继续自己的业务层，A 在正式整合时写委托适配器。
+
+处理器已实现 CREATE/LIST_MINE/JOIN/MEMBERS/LEAVE/DISBAND 分派，只将当前 SessionManager 中匹配连接的真实 username 传给业务，匿名/已解绑旧连接不调用业务；统一构造关联 GROUP_RESULT，错误不带群/成员数据。群列表按 ID、成员按账号排序，业务返回重复/错误目标等畸形结果时返回 INTERNAL_ERROR，拒绝把部分数据当成功。数据库错误/未知结果不自动重试创建等写操作，UI 应刷新确认。
+
+MEMBERS 先从 listMyGroups 取有权限的群摘要，再调用 listMembers，并确认真实账号仍在结果中；两次读取不是跨方法数据库事务。B 若提供原子成员详情快照，A 后续在正式适配时优先使用；新处理器不声称消除了所有并发成员变更竞态。群主退出、普通人解散、事务及限额仍是 B 的实际业务责任，本轮测试用适配器替身验证 A 转交身份/映射结果，不能当成 B 业务规则已经验证。
+
+处理器提供 register(MessageRouter)，尚未在 ServerApplication 中调用；正式服务器 GROUP_REQUEST 仍返回 UNSUPPORTED_MESSAGE。没有反射调用 B 未实现方法，也没有临时用内存群代替真实 SQLite。C 的协议和请求字段未变化，不用停下或重做界面。
+
+这部分由 A 独立推进，无需用户操作 Eclipse 或再通知队友修改接口。测试与提交状态见开发记录。
