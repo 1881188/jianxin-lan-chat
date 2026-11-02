@@ -24,7 +24,7 @@
 - 成功结果：CREATE/JOIN 返回一个 groups 摘要；LIST_MINE 返回本人所有群，按群 ID 升序；MEMBERS 返回一个群摘要和去重的成员账号列表（含群主，按账号升序）；LEAVE/DISBAND 两个列表均为空。除 MEMBERS 外 members 必须为空。失败两列表都为空，不泄露群成员。
 - 已新增有限列表、重复项、动作/目标/内容形状校验及服务端/客户端反序列化白名单；构造与反序列化后均校验。
 - 服务端 GROUP_REQUEST 要求登录；未登录返回关联的 GROUP_RESULT/NOT_AUTHENTICATED。伪造 GROUP_RESULT 被拒绝。sender 仅是占位声明，不具有权限。
-- 业务路由尚未注册：登录后发送 GROUP_REQUEST 当前返回关联的 UNSUPPORTED_MESSAGE。A 在 B 业务就绪后完成正式处理器和 ServerApplication 接线；当前 ClientMain 不包含群管理界面，ChatClient 也尚未分发群管理回调。
+- 业务路由现已正式注册并对接 B 的 ccd08e3/45ecf5c：登录后发送 GROUP_REQUEST 可执行六项操作。当前 ClientMain 仍未整合 C 的群管理界面/回调，见 [正式接线记录](dynamic-group-integration.md)。
 - 初版客户端必须与新服务端同步升级；不能向旧端发送新增消息类型并假设可兼容。
 
 例：
@@ -87,3 +87,7 @@ MEMBERS 先从 listMyGroups 取有权限的群摘要，再调用 listMembers，�
 处理器提供 register(MessageRouter)，尚未在 ServerApplication 中调用；正式服务器 GROUP_REQUEST 仍返回 UNSUPPORTED_MESSAGE。没有反射调用 B 未实现方法，也没有临时用内存群代替真实 SQLite。C 的协议和请求字段未变化，不用停下或重做界面。
 
 这部分由 A 独立推进，无需用户操作 Eclipse 或再通知队友修改接口。测试与提交状态见开发记录。
+
+## 后续更新：A/B 正式接线已完成
+
+前文“处理器尚未在 ServerApplication 注册”描述的是 b517f3c 当时状态。B 群业务已整合，A 已注册正式路由并补齐群消息与成员变更的事务边界；新代码/测试和 B 待复核事项见 [动态群整合](dynamic-group-integration.md)。公共 DTO、C 请求字段不变。B/C 原分支未变更，不需等待离线投递/自动重连全部完成才开始群管理界面联调。

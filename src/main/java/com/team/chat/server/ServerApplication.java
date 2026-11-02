@@ -30,12 +30,14 @@ public final class ServerApplication {
         router.register(MessageType.LOGIN, LoginMessage.class, authentication::login);
         router.register(MessageType.PRIVATE_CHAT, PrivateMessage.class,
                 new PrivateMessageHandler(sessions, new MessageService(new JdbcMessageRepository(database))));
+        var groupService = new GroupService(new JdbcGroupRepository(database), new JdbcUserRepository(database));
+        new GroupManagementHandler(sessions,
+                new com.team.chat.server.group.ServiceGroupManagementOperations(groupService)).register(router);
         router.register(MessageType.GROUP_CHAT, GroupMessage.class,
-                new GroupMessageHandler(sessions, new JdbcGroupRepository(database),
-                        new MessageService(new JdbcMessageRepository(database))));
+                new GroupMessageHandler(sessions, new com.team.chat.repository.jdbc.JdbcGroupMessageStore(database)));
         router.register(MessageType.HISTORY_REQUEST, HistoryRequestMessage.class,
                 new HistoryMessageHandler(new HistoryService(new JdbcMessageRepository(database),
-                        new GroupService(new JdbcGroupRepository(database), new JdbcUserRepository(database)))));
+                        groupService)));
         router.register(MessageType.HEARTBEAT, SystemMessage.class, (session, message) -> {
             try { session.send(new SystemMessage(MessageType.HEARTBEAT, ProtocolConstants.SERVER_SENDER)); }
             catch (IOException failure) { throw new NetworkException("Heartbeat response failed", failure); }

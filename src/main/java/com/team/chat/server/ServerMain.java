@@ -28,7 +28,7 @@ public final class ServerMain {
                 server.start();
                 System.out.println("TCP listening on " + (address == null ? "0.0.0.0" : address.getHostAddress()) + ":" + server.tcpPort());
                 System.out.println("UDP discovery listening on port " + server.udpPort());
-                System.out.println("Handlers ready: REGISTER, LOGIN, PRIVATE_CHAT, GROUP_CHAT, HISTORY_REQUEST, FILE_REQUEST, FILE_ACCEPT, FILE_REJECT, FILE_DATA, FILE_COMPLETE, FILE_ABORT, HEARTBEAT, LOGOUT. Press Ctrl+C to stop.");
+                System.out.println("Handlers ready: REGISTER, LOGIN, GROUP_REQUEST, PRIVATE_CHAT, GROUP_CHAT, HISTORY_REQUEST, FILE_REQUEST, FILE_ACCEPT, FILE_REJECT, FILE_DATA, FILE_COMPLETE, FILE_ABORT, HEARTBEAT, LOGOUT. Press Ctrl+C to stop.");
                 System.out.println("Registration, login, persistent private/group chat history queries and verified file transfers are ready.");
                 System.out.println("Fixed test group: register alice_test, bob_test, carol_test, then run FixedGroupSetupMain once to print the actual group ID.");
                 server.awaitShutdown();

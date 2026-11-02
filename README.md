@@ -6,7 +6,7 @@
 
 ## 新功能开发分支
 
-用户已决定增加动态群管理、私聊/群聊离线投递和自动重连。开发使用 [codex/extended-features](https://github.com/YDZ-R/java-chat-system/tree/codex/extended-features)，当前只包含群管理公共协议基础，尚不能验收三项完整功能。原稳定分支继续保留。B/C 开发分工、现有 DTO 和后续待对接接口见 [新增功能交接](docs/extended-features-handoff.md)，状态见 [开发记录](docs/extended-features-status.md)。
+用户已决定增加动态群管理、私聊/群聊离线投递和自动重连。开发使用 [codex/extended-features](https://github.com/YDZ-R/java-chat-system/tree/codex/extended-features)，当前 A/B 动态群管理服务端已正式接线，C 的群管理界面尚未整合；离线投递和自动重连仍待实现。原稳定分支继续保留。B/C 开发分工、现有 DTO 和后续待对接接口见 [新增功能交接](docs/extended-features-handoff.md)，状态见 [开发记录](docs/extended-features-status.md)。
 
 ## A、B 获取同一套界面
 
@@ -63,6 +63,7 @@ Eclipse：File → Import → Maven → Existing Maven Projects，选择含 `pom
 
 ## 交接与设计记录
 
+- [动态群管理正式接线与并发规则](docs/dynamic-group-integration.md)
 - [需求核对与收尾分工](docs/requirements-audit.md)
 - [B 收尾整合与数据库核对](docs/member-b-final-integration.md)
 - [数据库 ER、字段约束和 B 实现说明](docs/database-design.md)

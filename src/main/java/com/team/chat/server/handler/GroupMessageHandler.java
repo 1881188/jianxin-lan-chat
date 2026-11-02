@@ -8,44 +8,46 @@ import com.team.chat.server.network.ClientSession;
 import com.team.chat.server.session.SessionManager;
 import com.team.chat.service.MessageService;
 import java.io.IOException;
-import java.util.LinkedHashSet;
 import java.util.Objects;
-import java.util.Set;
 
-/** Fixed-membership first stage: persist once, then echo to online members including sender.
- * Membership changes concurrent with a send need a transactional service contract before
- * dynamic group management is enabled. Echo means persisted, never all-members-delivered.
+/** Authorize/save/snapshot atomically, then echo to online committed recipients.
+ * Wire delivery may finish after a later leave/disband; no I/O runs under the DB write lock.
  */
 public final class GroupMessageHandler implements MessageHandler<GroupMessage> {
     private final SessionManager sessions;
-    private final GroupRepository groups;
-    private final MessageService messages;
+    private final com.team.chat.repository.GroupMessageStore store;
 
-    public GroupMessageHandler(SessionManager sessions, GroupRepository groups, MessageService messages) {
+    public GroupMessageHandler(SessionManager sessions, com.team.chat.repository.GroupMessageStore store) {
         this.sessions = Objects.requireNonNull(sessions);
-        this.groups = Objects.requireNonNull(groups);
-        this.messages = Objects.requireNonNull(messages);
+        this.store = Objects.requireNonNull(store);
+    }
+
+    /** Fixed-membership test compatibility only; dynamic production MUST use an atomic store. */
+    @Deprecated
+    public GroupMessageHandler(SessionManager sessions, GroupRepository groups, MessageService messages) {
+        this(sessions, message -> {
+            if (groups.findById(message.getGroupId()).isEmpty() || !groups.isMember(message.getGroupId(),message.getSender()))
+                throw new GroupPermissionException("Missing membership");
+            var members = java.util.List.copyOf(groups.findMembers(message.getGroupId()));
+            if (!members.contains(message.getSender())) throw new GroupPermissionException("Membership changed");
+            messages.saveGroup(message);
+            return members;
+        });
     }
 
     @Override public void handle(ClientSession sender, GroupMessage incoming) throws ChatException {
         String username = sender.username().orElse(null);
-        if (username == null) { error(sender, ErrorCode.NOT_AUTHENTICATED, "请先登录"); return; }
+        if (username == null || sessions.find(username).orElse(null) != sender) { error(sender, ErrorCode.NOT_AUTHENTICATED, "请先登录"); return; }
         if (incoming.getGroupId() <= 0 || incoming.getContent() == null
                 || incoming.getContent().isBlank() || incoming.getContent().length() > 4000) {
             error(sender, ErrorCode.INVALID_REQUEST, "群消息需为 1–4000 个字符，且群编号有效"); return;
         }
         GroupMessage authenticated = incoming.withSender(username);
-        Set<String> members;
+        java.util.List<String> members;
         try {
-            if (groups.findById(incoming.getGroupId()).isEmpty()
-                    || !groups.isMember(incoming.getGroupId(), username)) {
-                error(sender, ErrorCode.GROUP_PERMISSION_DENIED, "群不存在或你不是该群成员"); return;
-            }
-            members = new LinkedHashSet<>(groups.findMembers(incoming.getGroupId()));
-            if (!members.contains(username)) {
-                error(sender, ErrorCode.GROUP_PERMISSION_DENIED, "群成员信息已变化，请稍后重试"); return;
-            }
-            messages.saveGroup(authenticated);
+            members = store.saveForMember(authenticated);
+        } catch (GroupPermissionException denied) {
+            error(sender, ErrorCode.GROUP_PERMISSION_DENIED, "群不存在或你不是该群成员"); return;
         } catch (DatabaseOperationException failure) {
             error(sender, ErrorCode.DATABASE_ERROR, "群消息处理失败，未转发，请勿自动重试"); return;
         }
