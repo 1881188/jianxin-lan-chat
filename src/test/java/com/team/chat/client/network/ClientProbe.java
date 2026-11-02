@@ -38,6 +38,7 @@ final class ClientProbe implements ClientEventListener {
     public void onRegisterResult(ResultMessage m){add("register",m);}
     public void onLoginResult(ResultMessage m){add("login",m);}
     public void onPrivateMessage(PrivateMessage m){add("private",m);}
+    public void onGroupResult(GroupResultMessage m){add("management",m);}
     public void onGroupMessage(GroupMessage m){add("group",m);}
     public void onHistoryResult(HistoryResultMessage m){add("history",m);}
     public void onOnlineUsersChanged(List<UserSummary> u){add("users",u);}

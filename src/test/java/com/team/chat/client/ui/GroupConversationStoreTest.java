@@ -24,8 +24,8 @@ class GroupConversationStoreTest {
     }
     @Test void rejectsInvalidIdsAndTooManyConversations() {
         var store = new GroupConversationStore(); assertThrows(IllegalArgumentException.class, () -> store.open(0, null));
-        for (int i = 1; i <= 50; i++) store.open(i, null);
-        assertThrows(IllegalStateException.class, () -> store.open(51, null));
-        assertNotNull(store.open(1, null));
+        for (int i = 1; i <= 100; i++) store.open(i, null);
+        assertThrows(IllegalStateException.class, () -> store.open(101, null));
+        assertNotNull(store.open(1, null)); store.remove(1); assertNotNull(store.open(101, null));
     }
 }

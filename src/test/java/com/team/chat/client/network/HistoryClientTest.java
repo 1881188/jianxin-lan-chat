@@ -78,6 +78,17 @@ class HistoryClientTest {
             bob.sendPrivate("alice", "查询后仍可回复"); assertEquals("查询后仍可回复", ((PrivateMessage) a.await("private").value()).getContent());
         }
     }
+    @Test void unwiredProductionGroupRouteReturnsCorrelatedResultWithoutBreakingChat() throws Exception {
+        try(var client=new ChatClient()) {
+            var probe=login(client,"alice");
+            var request=new GroupRequestMessage("alice",GroupAction.LIST_MINE,0,null);
+            client.requestGroup(request);
+            var result=(GroupResultMessage)probe.await("management").value();
+            assertEquals(request.getMessageId(),result.getRequestId());
+            assertEquals(ErrorCode.UNSUPPORTED_MESSAGE,result.getCode());
+            assertTrue(query(client,probe,"alice",MessageType.PRIVATE_CHAT,"bob",0,30,null).isSuccess());
+        }
+    }
     @Test void mockPaginatesAndCancellationSuppressesLateResponse() throws Exception {
         try (var mock = new MockChatGateway()) {
             var probe = new ClientProbe(); mock.addListener(probe); mock.connect("demo", 5050); probe.awaitState(ClientConnectionState.CONNECTED);

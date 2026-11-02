@@ -194,7 +194,7 @@ public final class ChatWindow extends JFrame implements ClientEventListener {
         historyWindow=new HistoryWindow(this,gateway,currentUser,MessageType.PRIVATE_CHAT,peer.strip(),0,demo);historyWindow.showHistory();
     }
     private void showHelp(){
-        JOptionPane.showMessageDialog(this,"演示空间用于体验界面，不连接真实服务器。\n真实连接请与伙伴使用同一整合版本。\n\n消息：选择联系人开始私聊；草稿会随会话保留。\n群聊：打开已加入的群号，与小组交流。\n历史：查看服务器保存的消息，继续加载更早记录。\n文件：对方接受后开始传输，服务器确认后才表示成功。\n\nEnter 发送 · Shift + Enter 换行\n已提交不表示已读；退出登录后本地会话记录会清空。","使用见信",JOptionPane.INFORMATION_MESSAGE);
+        JOptionPane.showMessageDialog(this,"演示空间用于体验界面，不连接真实服务器。\n真实连接请与伙伴使用同一整合版本。\n\n消息：选择联系人开始私聊；草稿会随会话保留。\n群聊：查看我的群、创建群或按群号加入，也可查看成员和退出。\n历史：查看服务器保存的消息，继续加载更早记录。\n文件：对方接受后开始传输，服务器确认后才表示成功。\n\nEnter 发送 · Shift + Enter 换行\n已提交不表示已读；退出登录后本地会话记录会清空。","使用见信",JOptionPane.INFORMATION_MESSAGE);
     }
     private void chooseGateway() {
         releaseGateway(); demo=mode.getSelectedIndex()==0; gateway=demo?new MockChatGateway(true):new ChatClient(); gateway.addListener(this);

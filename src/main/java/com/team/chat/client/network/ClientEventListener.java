@@ -13,6 +13,7 @@ import java.util.List;
  * 注册、登录和 ERROR 均使用 A 提供的 ResultMessage。
  */
 public interface ClientEventListener {
+    default void onGroupResult(com.team.chat.common.model.GroupResultMessage result) { }
     /** Local file state snapshot. COMPLETED requires the server's final acknowledgement. */
     default void onFileTransferUpdated(com.team.chat.client.file.FileTransferUpdate update) { }
     /** Independent, correlated history page on EDT; never a realtime chat event. */

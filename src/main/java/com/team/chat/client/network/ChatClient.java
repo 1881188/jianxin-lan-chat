@@ -30,6 +30,7 @@ public final class ChatClient extends AbstractChatGateway {
     private boolean pendingAuth;
     private long authSerial;
     private final HistoryRequests historyRequests = new HistoryRequests();
+    private final GroupRequests groupRequests = new GroupRequests();
     private volatile ClientFileTransfers files;
 
     public ChatClient() { this(3000, ProtocolConstants.UDP_PORT); }
@@ -174,6 +175,10 @@ public final class ChatClient extends AbstractChatGateway {
                             var result = (HistoryResultMessage) message;
                             if (historyRequests.accept(result, username)) emit(l -> l.onHistoryResult(result));
                         }
+                        case GROUP_RESULT -> {
+                            var result = (GroupResultMessage) message;
+                            if (groupRequests.accept(result, username)) emit(l -> l.onGroupResult(result));
+                        }
                         case FILE_REQUEST, FILE_ACCEPT, FILE_REJECT, FILE_DATA, FILE_COMPLETE, FILE_STATUS -> {
                             if (files == null) throw new IOException("登录前收到文件事件");
                             files.receive(message);
@@ -251,6 +256,29 @@ public final class ChatClient extends AbstractChatGateway {
         }
     }
     public void cancelHistory(String id) { historyRequests.remove(id); }
+    public void requestGroup(GroupRequestMessage request) {
+        Objects.requireNonNull(request).validateFields();
+        synchronized (guard) {
+            if (closed || state != ClientConnectionState.AUTHENTICATED) {
+                emit(l -> l.onGroupResult(GroupRequests.failure(request, ErrorCode.NOT_AUTHENTICATED, "请先登录"))); return;
+            }
+            if (!groupRequests.add(request)) {
+                emit(l -> l.onGroupResult(GroupRequests.failure(request, ErrorCode.INVALID_REQUEST, "操作过多，请稍后再试"))); return;
+            }
+            long epoch = generation;
+            deadlines.schedule(() -> {
+                synchronized (guard) {
+                    if (current(epoch) && groupRequests.remove(request.getMessageId()) != null)
+                        emit(l -> l.onGroupResult(GroupRequests.failure(request, ErrorCode.INTERNAL_ERROR,
+                                "请求超时，结果未知；请刷新群列表确认，不要重复提交")));
+                }
+            }, 15, TimeUnit.SECONDS);
+            enqueue(() -> {
+                if (current(epoch) && groupRequests.contains(request.getMessageId())) sendNow(request, epoch);
+            });
+        }
+    }
+    public void cancelGroup(String id) { groupRequests.remove(id); }
     public void requestFile(String receiver, Path source) {
         var current = files;
         if (current == null || state != ClientConnectionState.AUTHENTICATED) { error(ErrorCode.NOT_AUTHENTICATED, "请先登录"); return; }
@@ -291,6 +319,9 @@ public final class ChatClient extends AbstractChatGateway {
             if (heartbeatTask != null) heartbeatTask.cancel(false);
             heartbeatTask = null; heartbeatQueued = false;
             historyRequests.clear();
+            for (var request : groupRequests.drain())
+                emit(l -> l.onGroupResult(GroupRequests.failure(request, ErrorCode.NOT_AUTHENTICATED,
+                        "连接已断开，操作结果未知；重新登录后刷新确认")));
             var previousFiles = files; files = null;
             if (previousFiles != null) previousFiles.close();
             try { if (socket != null) socket.close(); } catch (IOException ignored) { }

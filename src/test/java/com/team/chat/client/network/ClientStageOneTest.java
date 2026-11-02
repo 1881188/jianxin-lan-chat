@@ -97,9 +97,12 @@ class ClientStageOneTest {
     @Test void unexpectedSerializedTypeIsRejected() throws Exception {
         try(var listener=new ServerSocket(0);var client=new ChatClient()){
             var probe=new ClientProbe();client.addListener(probe);client.connect("127.0.0.1",listener.getLocalPort());
-            listener.setSoTimeout(2000);try(var peer=listener.accept();var out=new ObjectOutputStream(peer.getOutputStream())){
+            listener.setSoTimeout(2000);try(var peer=listener.accept()){
+                var out=new ObjectOutputStream(peer.getOutputStream());
                 out.flush();var in=new ObjectInputStream(peer.getInputStream());probe.awaitState(ClientConnectionState.CONNECTED);
-                out.writeObject(new java.util.Date());out.flush();assertNotNull(probe.await("disconnected").value());
+                // Windows may report the peer's rejection before writeObject finishes.
+                try {out.writeObject(new java.util.Date());out.flush();} catch(SocketException rejectedDuringWrite) { }
+                assertNotNull(probe.await("disconnected").value());
             }
         }
     }
