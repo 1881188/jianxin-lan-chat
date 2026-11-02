@@ -60,6 +60,8 @@ Eclipse：File → Import → Maven → Existing Maven Projects，选择含 `pom
 ## 交接与设计记录
 
 - [需求核对与收尾分工](docs/requirements-audit.md)
+- [B 收尾整合与数据库核对](docs/member-b-final-integration.md)
+- [数据库 ER、字段约束和 B 实现说明](docs/database-design.md)
 - [心跳整合说明](docs/heartbeat-integration.md)
 - [新版界面验收记录](docs/postal-ui-integration.md)
 - [C 客户端界面联调说明](docs/client-ui-handoff.md)

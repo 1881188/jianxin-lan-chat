@@ -45,3 +45,9 @@
 - 心跳正常空闲、双机物理失联及恢复已确认，见单独说明；不重复这轮人工验收。文件传输中的断网场景仍待单独测试。
 
 以上是尚未单独得到多机确认的场景清单，不是已发现故障的清单。不能在报告中写成已通过。
+
+## 2026-11-02 B 收尾材料整合
+
+A 已审阅并将 B 的 feat/member-b-final-verification / 1f843e2 快进纳入 codex/heartbeat-integration；该提交直接基于 265aba0，只有五个测试用例、只读 SQL 和数据库说明，未修改生产接口或数据库结构。main/develop、B/C 原分支未修改。
+
+交接材料见 [B 收尾交接](member-b-final-handoff.md)、[数据库设计](database-design.md) 和 [只读核对 SQL](../sql/check-consistency.sql)。整合后的复核及现场下一步见 [B 收尾整合记录](member-b-final-integration.md)。上次超限 1 字节测试尚未收到结果，继续保持待确认，不因 B 自动测试通过改为多机验收通过。

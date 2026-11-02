@@ -1,0 +1,34 @@
+# B 收尾材料：A 整合与复核
+
+日期：2026-11-02。统一分支：codex/heartbeat-integration。
+
+## 纳入范围
+
+B 提交 1f843e2 直接基于 A 的 265aba0。A 审阅测试、只读 SQL、ER/字段约束及交接说明后，以快进方式纳入统一联调分支。生产 Java 代码、公共协议、数据库表结构均未修改，无需重做业务接线。未改 main/develop 或队友分支。
+
+- [B 原交接](member-b-final-handoff.md)：保留 B 的原始交付范围和证据边界。
+- [数据库设计](database-design.md)：报告素材，不代替最终课程报告。
+- [一致性核对 SQL](../sql/check-consistency.sql)：只查询，不修复、不修改业务数据。
+
+## A 对本机已有数据库的只读复核
+
+读取路径：E:/AgentworkE/aJava课程设计/data/chat.db，与此前 ServerMain 输出的路径一致。本次通过 Python SQLite 以 mode=ro、query_only 和只读事务执行 B 的一致性 SQL，没有创建或初始化数据库，没有运行启动清理，没有读取密码摘要/盐或输出私人聊天正文。
+
+- 一致性查询返回 0 行：本 SQL 覆盖的外键、文件元数据/请求对应、状态、大小/逻辑路径及消息类型/目标检查未报告问题。
+- 文件记录汇总：COMPLETED 6 条、FAILED 1 条、REJECTED 1 条。
+- 0 字节和 10,485,760 字节文件各有 1 条 COMPLETED 记录，补充此前用户界面与接收大小反馈。
+
+这是 A 对当前本机文件的只读结果，不等于 B 已在 Navicat 现场完成验收，不证明所有消息内容正确，也不代替重启和多机测试。历史 FAILED/REJECTED 是合法终态，不能仅因存在这些记录就判为故障。未将数据库、消息正文或文件内容上传 GitHub。
+
+## 构建
+
+整合后使用项目 JDK 17 / Maven 执行 verify：242 项测试通过，0 失败、0 错误、0 跳过，JAR 构建成功。包含 B 新增 5 项测试；测试使用临时库，不接触上述实际数据库。
+
+## 接下来现场操作
+
+1. A 在 Eclipse 运行唯一 ServerMain，确认本次 SQLite initialized 路径。不要为核对另启动第二个服务器。
+2. 在 A 电脑的 Navicat 打开这个精确路径的 SQLite 文件。先执行 PRAGMA database_list，确认 main 的 file 路径一致。
+3. 打开 sql/check-consistency.sql 到查询编辑器，执行查询；0 行只表示该 SQL 的检查项通过。不要运行任何 UPDATE/DELETE 修复。
+4. 按 B 原交接核对刚发送的私聊/群表情原文、历史及文件终态，再由 A 在无活动传输时安排一次停止/重启复核。没有实际执行的步骤不能提前标记通过。
+
+上次待确认的超限拒绝、传输中物理断网、边传边聊及多机历史分页继续保留，见 requirements-audit.md。B/C 无需因本轮新增协议接口；可以并行整理报告素材和最终截图。
