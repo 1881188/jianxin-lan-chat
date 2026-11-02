@@ -1,8 +1,10 @@
 package com.team.chat.repository.memory;
 
 import com.team.chat.common.exception.DatabaseOperationException;
+import com.team.chat.common.exception.GroupPermissionException;
 import com.team.chat.common.model.ChatGroup;
 import com.team.chat.common.model.GroupMember;
+import com.team.chat.common.model.GroupRequestMessage;
 import com.team.chat.repository.GroupRepository;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -91,6 +93,80 @@ public final class MemoryGroupRepository implements GroupRepository {
             throws DatabaseOperationException {
         Map<String, String> roles = rolesByGroup.get(groupId);
         return roles != null && roles.containsKey(Objects.requireNonNull(username, "username"));
+    }
+
+    @Override
+    public synchronized ChatGroup createGroup(String username, String name)
+            throws DatabaseOperationException, GroupPermissionException {
+        requireGroupCapacity(username);
+        return save(new ChatGroup(null, name, username, System.currentTimeMillis()));
+    }
+
+    @Override
+    public synchronized List<ChatGroup> listMyGroups(String username) throws GroupPermissionException {
+        List<ChatGroup> result = groups.values().stream()
+                .filter(group -> rolesByGroup.get(group.id()).containsKey(username))
+                .sorted(Comparator.comparingLong(ChatGroup::id)).toList();
+        if (result.size() > GroupRequestMessage.MAX_GROUPS)
+            throw new GroupPermissionException("Group list exceeds protocol limit");
+        return result;
+    }
+
+    @Override
+    public synchronized List<String> listMembers(String username, long groupId)
+            throws DatabaseOperationException, GroupPermissionException {
+        requireMember(username, groupId);
+        List<String> result = findMembers(groupId);
+        if (result.size() > GroupRequestMessage.MAX_MEMBERS)
+            throw new GroupPermissionException("Member list exceeds protocol limit");
+        return result;
+    }
+
+    @Override
+    public synchronized ChatGroup joinGroup(String username, long groupId)
+            throws DatabaseOperationException, GroupPermissionException {
+        ChatGroup group = requireGroup(groupId);
+        if (rolesByGroup.get(groupId).containsKey(username)) return group;
+        requireGroupCapacity(username);
+        if (rolesByGroup.get(groupId).size() >= GroupRequestMessage.MAX_MEMBERS)
+            throw new GroupPermissionException("Group member limit reached");
+        addMember(groupId, username, "MEMBER");
+        return group;
+    }
+
+    @Override
+    public synchronized void leaveGroup(String username, long groupId)
+            throws DatabaseOperationException, GroupPermissionException {
+        ChatGroup group = requireMember(username, groupId);
+        if (group.ownerUsername().equals(username))
+            throw new GroupPermissionException("Owner must disband instead of leaving");
+        removeMember(groupId, username);
+    }
+
+    @Override
+    public synchronized void disbandGroup(String username, long groupId) throws GroupPermissionException {
+        ChatGroup group = requireGroup(groupId);
+        if (!group.ownerUsername().equals(username))
+            throw new GroupPermissionException("Only the owner may disband a group");
+        delete(groupId);
+    }
+
+    private void requireGroupCapacity(String username) throws GroupPermissionException {
+        if (listMyGroups(username).size() >= GroupRequestMessage.MAX_GROUPS)
+            throw new GroupPermissionException("User group limit reached");
+    }
+
+    private ChatGroup requireGroup(long groupId) throws GroupPermissionException {
+        ChatGroup group = groups.get(groupId);
+        if (group == null) throw new GroupPermissionException("Group does not exist or access denied");
+        return group;
+    }
+
+    private ChatGroup requireMember(String username, long groupId) throws GroupPermissionException {
+        ChatGroup group = requireGroup(groupId);
+        if (!rolesByGroup.get(groupId).containsKey(username))
+            throw new GroupPermissionException("Group does not exist or access denied");
+        return group;
     }
 
     private Map<String, String> roles(long groupId) throws DatabaseOperationException {

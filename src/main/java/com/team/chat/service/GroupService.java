@@ -34,16 +34,51 @@ public final class GroupService {
     /** Returns one stable member snapshot or rejects a missing group/non-member uniformly. */
     public List<String> requireMemberUsernames(long groupId, String username)
             throws GroupPermissionException, DatabaseOperationException {
+        return listMembers(username, groupId);
+    }
+
+    /** username must come from A's authenticated session, never the request sender. */
+    public ChatGroup createGroup(String username, String groupName)
+            throws DatabaseOperationException, GroupPermissionException {
+        requireActor(username);
+        if (groupName == null || groupName.isBlank() || groupName.length() > 40) {
+            throw new IllegalArgumentException("groupName must contain 1 to 40 Java characters");
+        }
+        return groups.createGroup(username, groupName);
+    }
+
+    public List<ChatGroup> listMyGroups(String username)
+            throws DatabaseOperationException, GroupPermissionException {
+        requireActor(username);
+        return groups.listMyGroups(username);
+    }
+
+    public List<String> listMembers(String username, long groupId)
+            throws DatabaseOperationException, GroupPermissionException {
         requireGroupId(groupId);
-        requireText(username, "username");
-        if (groups.findById(groupId).isEmpty() || !groups.isMember(groupId, username)) {
-            throw new GroupPermissionException("Group does not exist or user is not a member");
-        }
-        List<String> members = groups.findMembers(groupId);
-        if (!members.contains(username)) {
-            throw new GroupPermissionException("Group membership changed");
-        }
-        return List.copyOf(members);
+        requireActor(username);
+        return groups.listMembers(username, groupId);
+    }
+
+    public ChatGroup joinGroup(String username, long groupId)
+            throws DatabaseOperationException, GroupPermissionException {
+        requireGroupId(groupId);
+        requireActor(username);
+        return groups.joinGroup(username, groupId);
+    }
+
+    public void leaveGroup(String username, long groupId)
+            throws DatabaseOperationException, GroupPermissionException {
+        requireGroupId(groupId);
+        requireActor(username);
+        groups.leaveGroup(username, groupId);
+    }
+
+    public void disbandGroup(String username, long groupId)
+            throws DatabaseOperationException, GroupPermissionException {
+        requireGroupId(groupId);
+        requireActor(username);
+        groups.disbandGroup(username, groupId);
     }
 
     /**
@@ -84,6 +119,14 @@ public final class GroupService {
 
     private static void requireGroupId(long groupId) {
         if (groupId <= 0) throw new IllegalArgumentException("groupId must be positive");
+    }
+
+    private void requireActor(String username)
+            throws DatabaseOperationException, GroupPermissionException {
+        if (username == null || username.isBlank() || username.length() > 100)
+            throw new IllegalArgumentException("username must contain 1 to 100 Java characters");
+        if (!users.existsByUsername(username))
+            throw new GroupPermissionException("Authenticated user does not exist");
     }
 
     private static void requireText(String value, String field) {
