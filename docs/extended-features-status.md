@@ -2,7 +2,7 @@
 
 分支 codex/extended-features，日期 2026-11-02。
 
-当前 A/B 动态群管理业务已接入正式 ServerApplication，群发送校验/落库/接收成员快照使用同一 SQLite 事务。C 的群管理界面尚未整合；离线投递和自动重连尚未实现。阶段性测试记录保留下文，最新正式接线见 [动态群整合](dynamic-group-integration.md)。
+当前 A/B 动态群管理业务已接入正式 ServerApplication，群发送校验/落库/接收成员快照使用同一 SQLite 事务。C 的群管理界面/真实网关 8897df0 已整合，新增群管理多机手工闭环待确认；离线投递和自动重连尚未实现。阶段性测试记录保留下文，最新正式接线见 [动态群整合](dynamic-group-integration.md)。
 
 完整分工及字段：[三项新增功能交接](extended-features-handoff.md)。
 
@@ -23,3 +23,7 @@ JDK 17 下定向测试 27 项通过（新增处理器测试 14 项、路由 11 �
 ## A/B 动态群正式接线（2026-11-02）
 
 B 的 ccd08e3/45ecf5c 已合入本开发分支。六操作委托真实 GroupService；GROUP_REQUEST 正式注册；群消息用 JdbcGroupMessageStore 对齐 B BEGIN IMMEDIATE 写入顺序。A/B 事务规则供 B 复核，不声称已收到其审核意见。定向 47 项通过；完整 verify 311 项通过，0 失败/错误/跳过，JAR 构建成功。C 界面及三人新功能手工验收仍待完成，离线/重连仍在交付清单中。
+
+## C 群管理客户端整合
+
+C 8897df0 已合入；B 已由用户转达对 A/B 748c868 的复核通过。新增 C 实际 ChatClient 与 A/B 正式 Socket/SQLite 的三账号增量整合测试，并将旧“服务端未接线”预期更新为实际群列表成功。定向 14 项、完整 verify 318 项全部通过，0 失败/错误/跳过，JAR 构建成功；待执行操作见 [三端整合](client-group-integration.md)。此前“C 未整合”的段落保留为阶段记录，当前状态以本段为准。

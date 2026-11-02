@@ -2,15 +2,15 @@
 
 基于 JDK 17、Maven、Swing、TCP / UDP 和 SQLite JDBC 的局域网聊天项目。
 
-**当前统一联调版本：[codex/heartbeat-integration](https://github.com/YDZ-R/java-chat-system/tree/codex/heartbeat-integration)。** 基于 A/B/C 文件传输整合提交 `1198be2`，包含正式注册登录、在线联系人、私聊、固定群聊天、历史分页和文件收发，并应用 C 最新确认的剪纸邮局界面。默认分支不一定包含这些成果。
+**当前统一联调版本：[codex/extended-features](https://github.com/YDZ-R/java-chat-system/tree/codex/extended-features)。** 基于 A/B/C 文件传输整合提交 `1198be2`，包含正式注册登录、在线联系人、私聊、群聊天、历史分页和文件收发，并应用 C 最新确认的剪纸邮局界面；现已整合 A/B/C 动态群管理，等待一轮多机增量验收。默认分支不一定包含这些成果。
 
 ## 新功能开发分支
 
-用户已决定增加动态群管理、私聊/群聊离线投递和自动重连。开发使用 [codex/extended-features](https://github.com/YDZ-R/java-chat-system/tree/codex/extended-features)，当前 A/B 动态群管理服务端已正式接线，C 的群管理界面尚未整合；离线投递和自动重连仍待实现。原稳定分支继续保留。B/C 开发分工、现有 DTO 和后续待对接接口见 [新增功能交接](docs/extended-features-handoff.md)，状态见 [开发记录](docs/extended-features-status.md)。
+用户已决定增加动态群管理、私聊/群聊离线投递和自动重连。开发使用 [codex/extended-features](https://github.com/YDZ-R/java-chat-system/tree/codex/extended-features)，当前 A/B/C 动态群管理已完成代码整合；真实三账号 Socket/SQLite 自动验证通过，多机界面验收待确认。离线投递和自动重连仍待实现。原稳定分支继续保留。B/C 开发分工、现有 DTO 和后续待对接接口见 [新增功能交接](docs/extended-features-handoff.md)，状态见 [开发记录](docs/extended-features-status.md)。
 
 ## A、B 获取同一套界面
 
-1. 打开上面的分支页面，确认分支为 `codex/heartbeat-integration`，再下载 ZIP；已有开发项目时解压到新文件夹。
+1. 打开上面的分支页面，确认分支为 `codex/extended-features`，再下载 ZIP；已有开发项目时解压到新文件夹。
 2. 用 JDK 17 将含 `pom.xml` 的目录作为 Maven 项目导入 Eclipse 或 IDEA。完整保留 `src/main/resources`，界面插图和表情均已随源码提供。
 3. 运行 `com.team.chat.client.ClientMain`，Program arguments 填 `--real`。
 4. 连接 A 的服务器当前 WLAN IPv4 / TCP 5050，或使用自动发现；两台客户端登录不同账号。
@@ -51,9 +51,9 @@ Eclipse：File → Import → Maven → Existing Maven Projects，选择含 `pom
 - A：沿用正式整合服务器，组织多机连接、消息与断线恢复验收。
 - B：配合核对原有消息历史和文件状态的持久化结果；本次 UI 不新增数据库接口。
 
-工具箱提供群聊、查看历史、文件传输和退出登录；群聊仍通过已加入的群号打开。本轮界面更新不新增创建群、加入群或用户自定义头像功能。表情以版本化文本标记通过原有私聊/群聊协议传输，两端更新后显示图片，旧客户端可按文字显示。
+工具箱提供群聊、查看历史、文件传输和退出登录；群聊空间现可创建群、查看我的群、按群号加入、查看成员、退出及群主解散。解散会删除该群历史；用户自定义头像未增加。表情以版本化文本标记通过原有私聊/群聊协议传输，两端更新后显示图片，旧客户端可按文字显示。
 
-已通过的私聊、群聊、表情历史和文件增量验收见 [新版界面验收记录](docs/postal-ui-integration.md)，无需因 UI 更新全量重做。此次只补心跳空闲与失联恢复验收；其他未确认的边界场景见 [需求核对与收尾分工](docs/requirements-audit.md)。文件进度 100% 不等于服务端确认完成。
+已通过的私聊、群聊、表情历史和文件增量验收见 [新版界面验收记录](docs/postal-ui-integration.md)，无需因 UI 更新全量重做。心跳空闲与失联恢复已验收；本轮只补动态群管理的一次增量验收，见 [三端整合](docs/client-group-integration.md)。其他未确认的边界场景见 [需求核对与收尾分工](docs/requirements-audit.md)。文件进度 100% 不等于服务端确认完成。
 
 ## 心跳与连接恢复
 
@@ -63,6 +63,7 @@ Eclipse：File → Import → Maven → Existing Maven Projects，选择含 `pom
 
 ## 交接与设计记录
 
+- [动态群管理三端整合与最短验收](docs/client-group-integration.md)
 - [动态群管理正式接线与并发规则](docs/dynamic-group-integration.md)
 - [需求核对与收尾分工](docs/requirements-audit.md)
 - [B 收尾整合与数据库核对](docs/member-b-final-integration.md)

@@ -6,7 +6,7 @@
 
 - B：功能 ccd08e3，最新交接 45ecf5c，来源 feat/dynamic-group-service；在 A 的 b517f3c 后无冲突合入开发分支。
 - A：ServiceGroupManagementOperations 委托 B 的六个真实 GroupService 方法；GroupManagementHandler 已注册到正式 ServerApplication。ServerMain 启动日志新增 GROUP_REQUEST。
-- C：群管理网关和界面尚未在本分支整合。旧 ClientMain 不会凭空出现建群按钮；C 仍按原 GROUP_REQUEST/RESULT 契约开发，无新增 wire 字段。
+- C：后续 8897df0 已在本开发分支整合，现有 ClientMain 提供群管理网关和界面，公共 GROUP_REQUEST/RESULT 字段未改变；最新验证及待验收流程见 [三端整合](client-group-integration.md)。
 
 建群、列表、成员、按号加入、退出、群主解散已可通过正式服务器 Socket 调用；权限、限额和动态变更事务沿用 B 实现。未改 SQLite 表，不迁移运行库。main/develop、B/C 原分支未修改。本轮未启动实际 5050/5051 服务或操作用户 chat.db；服务端正式源码接线与随机端口自动集成测试已完成，用户本机仍需后续统一更新/重启后才运行新版。
 
@@ -46,3 +46,7 @@ JDK 17 / Maven 完整 verify：311 项测试通过，0 失败、0 错误、0 跳
 基于本开发分支取得 A/B 整合后接既有 DTO：CREATE 成功的新群号在 groups[0]，其响应 groupId 仍为 0；成员/群列表刷新沿用原协议；退群/解散后关闭或禁用对应会话。解散确认明确删除群历史。未知群/非成员/非群主拒绝均按 GROUP_PERMISSION_DENIED 处理。
 
 C 提交后，A 先审查并整合，再只做新群的“创建→加入→聊天→退出拒发→群主解散”一轮实际界面验收，不重复旧文件/表情的全部手工测试。用户当前不用手动改服务器参数或重复跑 FixedGroupSetupMain。
+
+## B 复核与 C 整合的后续状态
+
+用户转达 B 对 748c868 复核通过，无阻塞问题、无补改代码；意见仅覆盖本轮服务端并发整合。C 8897df0 后续已纳入本分支，下一步按三端整合文档做新增群管理 UI 验收。本页 311 项是 A/B 接线时的历史测试总数，最新总数以三端记录为准；不把 B 评审当成 UI 或多机已验收。
