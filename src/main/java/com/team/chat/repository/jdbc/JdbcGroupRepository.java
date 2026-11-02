@@ -1,8 +1,10 @@
 package com.team.chat.repository.jdbc;
 
 import com.team.chat.common.exception.DatabaseOperationException;
+import com.team.chat.common.exception.GroupPermissionException;
 import com.team.chat.common.model.ChatGroup;
 import com.team.chat.common.model.GroupMember;
+import com.team.chat.common.model.GroupRequestMessage;
 import com.team.chat.database.DatabaseManager;
 import com.team.chat.repository.GroupRepository;
 import java.sql.Connection;
@@ -166,6 +168,175 @@ public final class JdbcGroupRepository implements GroupRepository {
         } catch (SQLException exception) {
             throw failure("check membership for group " + groupId, exception);
         }
+    }
+
+    @Override
+    public ChatGroup createGroup(String username, String name)
+            throws DatabaseOperationException, GroupPermissionException {
+        return write(connection -> {
+            requireGroupCapacity(connection, username);
+            ChatGroup group = insertGroup(connection,
+                    new ChatGroup(null, name, username, System.currentTimeMillis()));
+            insertMember(connection, group.id(), username, "OWNER");
+            return group;
+        });
+    }
+
+    @Override
+    public List<ChatGroup> listMyGroups(String username)
+            throws DatabaseOperationException, GroupPermissionException {
+        try (Connection connection = databaseManager.openConnection();
+             PreparedStatement statement = connection.prepareStatement(
+                     "SELECT g.id, g.name, g.owner_username, g.created_at FROM chat_group g "
+                             + "JOIN group_member m ON m.group_id = g.id WHERE m.username = ? ORDER BY g.id")) {
+            statement.setString(1, username);
+            try (ResultSet result = statement.executeQuery()) {
+                List<ChatGroup> groups = new ArrayList<>();
+                while (result.next()) groups.add(map(result));
+                if (groups.size() > GroupRequestMessage.MAX_GROUPS)
+                    throw new GroupPermissionException("Group list exceeds protocol limit");
+                return List.copyOf(groups);
+            }
+        } catch (SQLException exception) {
+            throw failure("list user groups", exception);
+        }
+    }
+
+    @Override
+    public List<String> listMembers(String username, long groupId)
+            throws DatabaseOperationException, GroupPermissionException {
+        // One SELECT snapshot prevents a check/read race with a concurrent leave or disband.
+        try (Connection connection = databaseManager.openConnection();
+             PreparedStatement statement = connection.prepareStatement(
+                     "SELECT m.username FROM group_member m JOIN chat_group g ON g.id = m.group_id "
+                             + "WHERE g.id = ? AND EXISTS (SELECT 1 FROM group_member actor "
+                             + "WHERE actor.group_id = g.id AND actor.username = ?) ORDER BY m.username")) {
+            statement.setLong(1, groupId);
+            statement.setString(2, username);
+            try (ResultSet result = statement.executeQuery()) {
+                List<String> members = new ArrayList<>();
+                while (result.next()) members.add(result.getString(1));
+                if (members.isEmpty()) throw denied();
+                if (members.size() > GroupRequestMessage.MAX_MEMBERS)
+                    throw new GroupPermissionException("Member list exceeds protocol limit");
+                return List.copyOf(members);
+            }
+        } catch (SQLException exception) {
+            throw failure("list group members", exception);
+        }
+    }
+
+    @Override
+    public ChatGroup joinGroup(String username, long groupId)
+            throws DatabaseOperationException, GroupPermissionException {
+        return write(connection -> {
+            ChatGroup group = requireGroup(connection, groupId);
+            if (hasMember(connection, groupId, username)) return group;
+            requireGroupCapacity(connection, username);
+            if (count(connection, "SELECT COUNT(*) FROM group_member WHERE group_id = ?", groupId)
+                    >= GroupRequestMessage.MAX_MEMBERS)
+                throw new GroupPermissionException("Group member limit reached");
+            insertMember(connection, groupId, username, "MEMBER");
+            return group;
+        });
+    }
+
+    @Override
+    public void leaveGroup(String username, long groupId)
+            throws DatabaseOperationException, GroupPermissionException {
+        write(connection -> {
+            ChatGroup group = requireGroup(connection, groupId);
+            if (group.ownerUsername().equals(username))
+                throw new GroupPermissionException("Owner must disband instead of leaving");
+            if (!hasMember(connection, groupId, username)) throw denied();
+            try (PreparedStatement statement = connection.prepareStatement(
+                    "DELETE FROM group_member WHERE group_id = ? AND username = ?")) {
+                statement.setLong(1, groupId);
+                statement.setString(2, username);
+                if (statement.executeUpdate() != 1) throw new SQLException("Membership was not removed");
+            }
+            return null;
+        });
+    }
+
+    @Override
+    public void disbandGroup(String username, long groupId)
+            throws DatabaseOperationException, GroupPermissionException {
+        write(connection -> {
+            ChatGroup group = requireGroup(connection, groupId);
+            if (!group.ownerUsername().equals(username)) throw denied();
+            try (PreparedStatement statement = connection.prepareStatement("DELETE FROM chat_group WHERE id = ?")) {
+                statement.setLong(1, groupId);
+                if (statement.executeUpdate() != 1) throw new SQLException("Group was not removed");
+            }
+            return null;
+        });
+    }
+
+    private static ChatGroup requireGroup(Connection connection, long groupId)
+            throws SQLException, GroupPermissionException {
+        try (PreparedStatement statement = connection.prepareStatement(
+                "SELECT " + COLUMNS + " FROM chat_group WHERE id = ?")) {
+            statement.setLong(1, groupId);
+            try (ResultSet result = statement.executeQuery()) {
+                if (!result.next()) throw denied();
+                return map(result);
+            }
+        }
+    }
+
+    private static boolean hasMember(Connection connection, long groupId, String username) throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement(
+                "SELECT 1 FROM group_member WHERE group_id = ? AND username = ?")) {
+            statement.setLong(1, groupId);
+            statement.setString(2, username);
+            try (ResultSet result = statement.executeQuery()) { return result.next(); }
+        }
+    }
+
+    private static void requireGroupCapacity(Connection connection, String username)
+            throws SQLException, GroupPermissionException {
+        if (count(connection, "SELECT COUNT(*) FROM group_member WHERE username = ?", username)
+                >= GroupRequestMessage.MAX_GROUPS)
+            throw new GroupPermissionException("User group limit reached");
+    }
+
+    private static int count(Connection connection, String sql, Object value) throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setObject(1, value);
+            try (ResultSet result = statement.executeQuery()) {
+                result.next();
+                return result.getInt(1);
+            }
+        }
+    }
+
+    private static GroupPermissionException denied() {
+        return new GroupPermissionException("Group does not exist or access denied");
+    }
+
+    private <T> T write(GroupWrite<T> operation) throws DatabaseOperationException, GroupPermissionException {
+        try (Connection connection = databaseManager.openConnection();
+             Statement transaction = connection.createStatement()) {
+            // Reserve the SQLite writer before checking limits, including across repository instances.
+            transaction.execute("BEGIN IMMEDIATE");
+            try {
+                T result = operation.run(connection);
+                transaction.execute("COMMIT");
+                return result;
+            } catch (SQLException | GroupPermissionException | RuntimeException failure) {
+                try { transaction.execute("ROLLBACK"); }
+                catch (SQLException rollbackFailure) { failure.addSuppressed(rollbackFailure); }
+                throw failure;
+            }
+        } catch (SQLException exception) {
+            throw failure("perform group transaction", exception);
+        }
+    }
+
+    @FunctionalInterface
+    private interface GroupWrite<T> {
+        T run(Connection connection) throws SQLException, GroupPermissionException;
     }
 
     private static ChatGroup insertGroup(Connection connection, ChatGroup group) throws SQLException {
