@@ -31,7 +31,7 @@ class GroupClientTest {
             assertEquals("alice", echo.getSender()); assertEquals(1, echo.getGroupId());
             assertEquals("小组讨论", echo.getContent());
             assertEquals("zhangsan", ((GroupMessage) probe.await("group").value()).getSender());
-            client.sendGroup(99, "hello"); assertEquals(ErrorCode.INVALID_REQUEST, ((ResultMessage) probe.await("error").value()).getCode());
+            client.sendGroup(99, "hello"); assertEquals(ErrorCode.GROUP_PERMISSION_DENIED, ((ResultMessage) probe.await("error").value()).getCode());
         }
     }
     @Test void invalidRequestsAndUnauthenticatedSendAreRejectedLocally() throws Exception {

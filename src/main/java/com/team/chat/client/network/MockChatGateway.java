@@ -21,6 +21,8 @@ public final class MockChatGateway extends AbstractChatGateway {
     private volatile boolean rejectLogin;
     private boolean authPending;
     private final HistoryRequests historyRequests = new HistoryRequests();
+    private final GroupRequests groupRequests = new GroupRequests();
+    private final DemoGroups demoGroups = new DemoGroups();
     private final long historyTime = System.currentTimeMillis() - TimeUnit.DAYS.toMillis(2);
     /** The default mock retains the original fixture without preloaded conversations. */
     public MockChatGateway() { this(false); }
@@ -55,7 +57,7 @@ public final class MockChatGateway extends AbstractChatGateway {
                 emit(l -> l.onLoginResult(new ResultMessage(MessageType.LOGIN_RESULT, false, ErrorCode.AUTHENTICATION_FAILED, "模拟：账号或密码不正确")));
                 return;
             }
-            username = user; transition(ClientConnectionState.AUTHENTICATED);
+            username = user; demoGroups.reset(user); transition(ClientConnectionState.AUTHENTICATED);
             emit(l -> l.onLoginResult(new ResultMessage(MessageType.LOGIN_RESULT, true, ErrorCode.OK, "演示登录成功")));
             var users = referenceDemo
                     ? List.of(new UserSummary("zhangsan", "林溪", "ONLINE"), new UserSummary("lisi", "夏禾", "ONLINE"),
@@ -111,7 +113,7 @@ public final class MockChatGateway extends AbstractChatGateway {
             error(ErrorCode.INVALID_REQUEST, "请选择有效群组，消息需为 1–4000 个字符"); return;
         }
         if (state != ClientConnectionState.AUTHENTICATED) { error(ErrorCode.NOT_AUTHENTICATED, "请先登录"); return; }
-        if (groupId != 1 && groupId != 2) { error(ErrorCode.INVALID_REQUEST, "演示模式仅提供群 1 和群 2"); return; }
+        if (!demoGroups.contains(groupId)) { error(ErrorCode.GROUP_PERMISSION_DENIED, "请先加入演示群"); return; }
         var message = new GroupMessage(username, groupId, content);
         later(120, () -> emit(l -> l.onGroupMessage(message)));
         later(450, () -> {
@@ -130,8 +132,8 @@ public final class MockChatGateway extends AbstractChatGateway {
         later(300, () -> {
             if (!historyRequests.contains(request.getMessageId())) return;
             HistoryResultMessage result;
-            if (request.getConversationType() == MessageType.GROUP_CHAT && request.getGroupId() != 1 && request.getGroupId() != 2) {
-                result = HistoryRequests.failure(request, ErrorCode.GROUP_PERMISSION_DENIED, "演示模式仅提供群 1 和群 2");
+            if (request.getConversationType() == MessageType.GROUP_CHAT && !demoGroups.contains(request.getGroupId())) {
+                result = HistoryRequests.failure(request, ErrorCode.GROUP_PERMISSION_DENIED, "当前不是该演示群成员");
             } else {
                 var rows = new java.util.ArrayList<HistoryEntry>();
                 String target = request.getConversationType() + ":" + request.getPeerUsername() + ":" + request.getGroupId();
@@ -154,8 +156,28 @@ public final class MockChatGateway extends AbstractChatGateway {
         });
     }
     public void cancelHistory(String id) { historyRequests.remove(id); }
+    public synchronized void requestGroup(GroupRequestMessage request) {
+        request.validateFields();
+        if(state!=ClientConnectionState.AUTHENTICATED) {
+            emit(l->l.onGroupResult(GroupRequests.failure(request,ErrorCode.NOT_AUTHENTICATED,"请先登录")));return;
+        }
+        if(!groupRequests.add(request)) {
+            emit(l->l.onGroupResult(GroupRequests.failure(request,ErrorCode.INVALID_REQUEST,"操作过多")));return;
+        }
+        later(220,()->{
+            synchronized(this) {
+                if(!groupRequests.contains(request.getMessageId()))return;
+                var result=demoGroups.apply(request,username);
+                try { if(groupRequests.accept(result,username))emit(l->l.onGroupResult(result)); }
+                catch(IOException failure) { disconnect(failure); }
+            }
+        });
+    }
+    public void cancelGroup(String id) { groupRequests.remove(id); }
     public void simulateDisconnect() { disconnect(new IOException("模拟连接中断")); }
     private synchronized void disconnect(Throwable cause) {
+        for(var request:groupRequests.drain())
+            emit(l->l.onGroupResult(GroupRequests.failure(request,ErrorCode.NOT_AUTHENTICATED,"连接已断开")));
         generation++; historyRequests.clear(); authPending = false; username = null; transition(ClientConnectionState.DISCONNECTED); emit(l -> l.onDisconnected(cause));
     }
     public void logout() { disconnect(null); }
