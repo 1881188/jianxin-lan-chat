@@ -4,6 +4,8 @@
 
 用户在重新核对课程必做项后，已明确选择继续增加此功能；离线投递属于团队本次约定扩展。A 本轮 JDK 17 / Maven 完整 verify 351 项通过（0 失败/错误/跳过），是协议与处理器准备及既有功能回归结果，不代表 B/C 离线实现或多机补发已经验收。
 
+后续更新：C 的 5830064 已整合，A 补充旧服务器确认文案兼容修复及协议配合测试，完整构建 369 项通过，详见 [A/C 整合](client-offline-integration.md)。B 四方法和公共字段不变，B 可继续基于 e22b6cf 开发；真实 SQLite 离线接线仍待 B 提交后完成。
+
 ## 当前交付和阶段开关
 
 A 已提供 common 中五种消息、`DeliveryItem`、`repository.DeliveryStore` / `DeliveryPage`、服务端 `DeliveryRequestHandler` / `QueuedChatHandler`、双端对象流校验和路由类型映射。两处理器只通过存储接口调用 B，没有 SQL 实现；`ServerApplication` 尚未注册它们，现有私聊/群聊处理器仍是上一阶段行为。认证后尝试新请求会收到关联的 `UNSUPPORTED_MESSAGE`；不会假装补发成功。

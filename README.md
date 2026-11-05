@@ -6,7 +6,7 @@
 
 ## 新功能开发分支
 
-用户已决定增加动态群管理、私聊/群聊离线投递和自动重连。开发使用 [codex/extended-features](https://github.com/YDZ-R/java-chat-system/tree/codex/extended-features)，当前 A/B/C 动态群管理已完成代码整合；真实三账号 Socket/SQLite 自动验证通过，多机界面增量验收也已由用户确认。离线投递的公共协议、存储接口与 A 处理器已准备，正式入口尚未切换；B/C 现在可按 [离线投递精确契约](docs/offline-delivery-contract.md) 开发持久化及接收确认。自动重连仍待实现。原稳定分支继续保留，整体状态见 [开发记录](docs/extended-features-status.md)。
+用户已决定增加动态群管理、私聊/群聊离线投递和自动重连。开发使用 [codex/extended-features](https://github.com/YDZ-R/java-chat-system/tree/codex/extended-features)，当前 A/B/C 动态群管理已完成代码整合；真实三账号 Socket/SQLite 自动验证通过，多机界面增量验收也已由用户确认。离线投递的公共协议、存储接口与 A 处理器已准备，C 的 `5830064` 已整合并修正旧服务器状态提示兼容问题，见 [A/C 审查整合](docs/client-offline-integration.md)。B 继续按 [离线投递精确契约](docs/offline-delivery-contract.md) 实现持久化，正式入口尚未切换。自动重连仍待实现。原稳定分支继续保留，整体状态见 [开发记录](docs/extended-features-status.md)。
 
 ## A、B 获取同一套界面
 
@@ -64,6 +64,7 @@ Eclipse：File → Import → Maven → Existing Maven Projects，选择含 `pom
 ## 交接与设计记录
 
 - [离线投递精确契约与 B/C 开工交接](docs/offline-delivery-contract.md)
+- [离线投递 C 客户端审查与 A/C 协议整合](docs/client-offline-integration.md)
 - [动态群管理三端整合与最短验收](docs/client-group-integration.md)
 - [动态群管理正式接线与并发规则](docs/dynamic-group-integration.md)
 - [需求核对与收尾分工](docs/requirements-audit.md)

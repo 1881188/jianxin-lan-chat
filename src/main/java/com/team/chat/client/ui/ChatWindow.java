@@ -43,6 +43,7 @@ public final class ChatWindow extends JFrame implements ClientEventListener {
     private final Map<String, LinkedHashMap<String, PrivateMessage>> history = new HashMap<>();
     private DeliveryReceiver deliveryReceiver;
     private final DeliveryInbox deliveryInbox=new DeliveryInbox();
+    private final DeliveryReceiptState deliveryReceipts=new DeliveryReceiptState();
     private final Set<String> serverSaved=new HashSet<>();
     private final Map<String,UserSummary> knownContacts=new LinkedHashMap<>();
     private final Map<String, Integer> unread = new HashMap<>();
@@ -212,7 +213,7 @@ public final class ChatWindow extends JFrame implements ClientEventListener {
     }
     private void releaseGateway() {
         if(deliveryReceiver!=null){deliveryReceiver.close();deliveryReceiver=null;}
-        deliveryInbox.clear();serverSaved.clear();knownContacts.clear();
+        deliveryInbox.clear();deliveryReceipts.clear();serverSaved.clear();knownContacts.clear();
         if(fileWindow!=null){fileWindow.dispose();fileWindow=null;}
         if(historyWindow!=null){historyWindow.dispose();historyWindow=null;}
         if(groupWindow!=null){groupWindow.dispose();groupWindow=null;}
@@ -289,10 +290,12 @@ public final class ChatWindow extends JFrame implements ClientEventListener {
     }
     public void onPrivateMessageSent(PrivateMessage message){sendBusy=false;if(message.getReceiver().equals(selected)){stickerComposer.acknowledge(message.getContent());drafts.put(selected,composer.getText());}saveMessage(message);refreshHeading();}
     public void onPrivateMessage(PrivateMessage message){if(message.getSender().equals(currentUser))serverSaved.add(message.getMessageId());saveMessage(message);}
+    public void onDeliveryPush(DeliveryPushMessage message){observeDeliveryProtocol(message);}
+    public void onDeliverySyncResult(DeliverySyncResultMessage message){observeDeliveryProtocol(message);}
+    public void onDeliveryAckResult(DeliveryAckResultMessage message){observeDeliveryProtocol(message);}
+    private void observeDeliveryProtocol(ChatMessage message){if(deliveryReceipts.observe(message))renderMessages();}
     private String deliveryLabel(PrivateMessage message) {
-        if(demo)return "演示消息";
-        if("DELIVERED".equals(message.getDeliveryStatus()))return "接收端已确认 · 不代表已读";
-        return serverSaved.contains(message.getMessageId())?"服务器已保存，等待接收端确认":"请求已写出，等待服务器保存";
+        return deliveryReceipts.label(message,serverSaved.contains(message.getMessageId()),demo);
     }
     private void saveMessage(PrivateMessage message){
         boolean outgoing=message.getSender().equals(currentUser);String peer=outgoing?message.getReceiver():message.getSender();
