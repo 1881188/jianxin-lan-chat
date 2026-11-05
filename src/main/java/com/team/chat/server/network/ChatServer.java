@@ -185,12 +185,13 @@ public final class ChatServer implements AutoCloseable {
     private void dispatch(ClientSession session, ChatMessage message) {
         MessageType type = message.getType();
         if (type == MessageType.ERROR) { session.close(); return; } // Never create an ERROR reply loop.
-        if (type == MessageType.LOGIN_RESULT || type == MessageType.REGISTER_RESULT || type == MessageType.ONLINE_USERS || type == MessageType.HISTORY_RESULT || type == MessageType.FILE_STATUS || type == MessageType.GROUP_RESULT) {
+        if (type == MessageType.LOGIN_RESULT || type == MessageType.REGISTER_RESULT || type == MessageType.ONLINE_USERS || type == MessageType.HISTORY_RESULT || type == MessageType.FILE_STATUS || type == MessageType.GROUP_RESULT
+                || type == MessageType.DELIVERY_PUSH || type == MessageType.DELIVERY_SYNC_RESULT || type == MessageType.DELIVERY_ACK_RESULT) {
             replyRequestError(session, message, ErrorCode.INVALID_REQUEST);
             return;
         }
         boolean requiresLogin = switch (type) {
-            case GROUP_REQUEST, FILE_ABORT, HISTORY_REQUEST, PRIVATE_CHAT, GROUP_CHAT, FILE_REQUEST, FILE_ACCEPT, FILE_REJECT, FILE_DATA, FILE_COMPLETE -> true;
+            case DELIVERY_SYNC_REQUEST, DELIVERY_ACK, GROUP_REQUEST, FILE_ABORT, HISTORY_REQUEST, PRIVATE_CHAT, GROUP_CHAT, FILE_REQUEST, FILE_ACCEPT, FILE_REJECT, FILE_DATA, FILE_COMPLETE -> true;
             default -> false;
         };
         if (requiresLogin && session.username().isEmpty()) {
@@ -221,7 +222,18 @@ public final class ChatServer implements AutoCloseable {
     }
 
     private void replyRequestError(ClientSession session, ChatMessage request, ErrorCode code) {
-        if (request instanceof com.team.chat.common.model.GroupRequestMessage g) {
+        if (request instanceof com.team.chat.common.model.DeliverySyncRequestMessage d) {
+            try {
+                session.send(new com.team.chat.common.model.DeliverySyncResultMessage(d.getMessageId(), code,
+                        "Delivery request failed: " + code.name(), d.getAfterSequence(), d.getThroughSequence(),
+                        d.getAfterSequence(), java.util.List.of(), false));
+            } catch (IOException | RuntimeException failure) { session.close(); }
+        } else if (request instanceof com.team.chat.common.model.DeliveryAckMessage d) {
+            try {
+                session.send(new com.team.chat.common.model.DeliveryAckResultMessage(d.getMessageId(), code,
+                        "Delivery acknowledgement failed: " + code.name(), new long[0]));
+            } catch (IOException | RuntimeException failure) { session.close(); }
+        } else if (request instanceof com.team.chat.common.model.GroupRequestMessage g) {
             try {
                 session.send(new com.team.chat.common.model.GroupResultMessage(g.getMessageId(), g.getAction(),
                         g.getGroupId(), code, "Group request failed: " + code.name(), java.util.List.of(), java.util.List.of()));

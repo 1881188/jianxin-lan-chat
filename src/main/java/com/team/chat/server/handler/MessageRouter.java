@@ -55,6 +55,11 @@ public final class MessageRouter {
 
     private static Class<? extends ChatMessage> expectedClass(MessageType type) {
         return switch (type) {
+            case DELIVERY_PUSH -> DeliveryPushMessage.class;
+            case DELIVERY_SYNC_REQUEST -> DeliverySyncRequestMessage.class;
+            case DELIVERY_SYNC_RESULT -> DeliverySyncResultMessage.class;
+            case DELIVERY_ACK -> DeliveryAckMessage.class;
+            case DELIVERY_ACK_RESULT -> DeliveryAckResultMessage.class;
             case GROUP_REQUEST -> GroupRequestMessage.class;
             case GROUP_RESULT -> GroupResultMessage.class;
             case HISTORY_REQUEST -> HistoryRequestMessage.class;

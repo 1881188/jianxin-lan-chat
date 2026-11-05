@@ -2,11 +2,11 @@
 
 基于 JDK 17、Maven、Swing、TCP / UDP 和 SQLite JDBC 的局域网聊天项目。
 
-**当前统一联调版本：[codex/extended-features](https://github.com/YDZ-R/java-chat-system/tree/codex/extended-features)。** 基于 A/B/C 文件传输整合提交 `1198be2`，包含正式注册登录、在线联系人、私聊、群聊天、历史分页和文件收发，并应用 C 最新确认的剪纸邮局界面；现已整合 A/B/C 动态群管理，等待一轮多机增量验收。默认分支不一定包含这些成果。
+**当前统一联调版本：[codex/extended-features](https://github.com/YDZ-R/java-chat-system/tree/codex/extended-features)。** 基于 A/B/C 文件传输整合提交 `1198be2`，包含正式注册登录、在线联系人、私聊、群聊天、历史分页和文件收发，并应用 C 最新确认的剪纸邮局界面；A/B/C 动态群管理已整合且多机增量验收通过。默认分支不一定包含这些成果。
 
 ## 新功能开发分支
 
-用户已决定增加动态群管理、私聊/群聊离线投递和自动重连。开发使用 [codex/extended-features](https://github.com/YDZ-R/java-chat-system/tree/codex/extended-features)，当前 A/B/C 动态群管理已完成代码整合；真实三账号 Socket/SQLite 自动验证通过，多机界面验收待确认。离线投递和自动重连仍待实现。原稳定分支继续保留。B/C 开发分工、现有 DTO 和后续待对接接口见 [新增功能交接](docs/extended-features-handoff.md)，状态见 [开发记录](docs/extended-features-status.md)。
+用户已决定增加动态群管理、私聊/群聊离线投递和自动重连。开发使用 [codex/extended-features](https://github.com/YDZ-R/java-chat-system/tree/codex/extended-features)，当前 A/B/C 动态群管理已完成代码整合；真实三账号 Socket/SQLite 自动验证通过，多机界面增量验收也已由用户确认。离线投递的公共协议、存储接口与 A 处理器已准备，正式入口尚未切换；B/C 现在可按 [离线投递精确契约](docs/offline-delivery-contract.md) 开发持久化及接收确认。自动重连仍待实现。原稳定分支继续保留，整体状态见 [开发记录](docs/extended-features-status.md)。
 
 ## A、B 获取同一套界面
 
@@ -53,7 +53,7 @@ Eclipse：File → Import → Maven → Existing Maven Projects，选择含 `pom
 
 工具箱提供群聊、查看历史、文件传输和退出登录；群聊空间现可创建群、查看我的群、按群号加入、查看成员、退出及群主解散。解散会删除该群历史；用户自定义头像未增加。表情以版本化文本标记通过原有私聊/群聊协议传输，两端更新后显示图片，旧客户端可按文字显示。
 
-已通过的私聊、群聊、表情历史和文件增量验收见 [新版界面验收记录](docs/postal-ui-integration.md)，无需因 UI 更新全量重做。心跳空闲与失联恢复已验收；本轮只补动态群管理的一次增量验收，见 [三端整合](docs/client-group-integration.md)。其他未确认的边界场景见 [需求核对与收尾分工](docs/requirements-audit.md)。文件进度 100% 不等于服务端确认完成。
+已通过的私聊、群聊、表情历史和文件增量验收见 [新版界面验收记录](docs/postal-ui-integration.md)，无需因 UI 更新全量重做。心跳空闲与失联恢复已验收；动态群管理的一次增量验收也已通过，见 [三端整合](docs/client-group-integration.md)。其他未确认的边界场景见 [需求核对与收尾分工](docs/requirements-audit.md)。文件进度 100% 不等于服务端确认完成。
 
 ## 心跳与连接恢复
 
@@ -63,6 +63,7 @@ Eclipse：File → Import → Maven → Existing Maven Projects，选择含 `pom
 
 ## 交接与设计记录
 
+- [离线投递精确契约与 B/C 开工交接](docs/offline-delivery-contract.md)
 - [动态群管理三端整合与最短验收](docs/client-group-integration.md)
 - [动态群管理正式接线与并发规则](docs/dynamic-group-integration.md)
 - [需求核对与收尾分工](docs/requirements-audit.md)

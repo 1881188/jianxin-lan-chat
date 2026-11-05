@@ -44,6 +44,12 @@ class ProtocolSerializationTest {
             messages.add(new GroupResultMessage(request.getMessageId(), action, id, ErrorCode.GROUP_PERMISSION_DENIED,
                     "denied", List.of(), List.of()));
         }
+        var delivery = new DeliveryItem(1, "bob", new PrivateMessage("alice", "bob", "离线消息"));
+        var sync = new DeliverySyncRequestMessage("bob", 30, 0, 0);
+        var ack = new DeliveryAckMessage("bob", new long[]{1});
+        messages.addAll(List.of(new DeliveryPushMessage(delivery), sync,
+                new DeliverySyncResultMessage(sync.getMessageId(), ErrorCode.OK, "ok", 0, 1, 1, List.of(delivery), false),
+                ack, new DeliveryAckResultMessage(ack.getMessageId(), ErrorCode.OK, "ok", new long[]{1})));
         return messages.stream();
     }
 

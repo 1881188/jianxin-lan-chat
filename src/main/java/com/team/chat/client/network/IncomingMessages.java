@@ -7,6 +7,7 @@ import java.util.*;
 
 final class IncomingMessages {
     private static final Set<Class<?>> ALLOWED = Set.of(ChatMessage.class, GroupResultMessage.class, GroupSummary.class, GroupAction.class, ResultMessage.class,
+            DeliveryItem.class, DeliveryPushMessage.class, DeliverySyncResultMessage.class, DeliveryAckResultMessage.class, long[].class,
             OnlineUsersMessage.class, PrivateMessage.class, GroupMessage.class, FileMessage.class,
             FileStatusMessage.class, FileTransferStatus.class,
             HistoryResultMessage.class, HistoryEntry.class, HistoryCursor.class,
@@ -25,6 +26,18 @@ final class IncomingMessages {
             Objects.requireNonNull(m.getSender());
             if (m.getProtocolVersion() != ProtocolConstants.PROTOCOL_VERSION) throw new IllegalArgumentException();
             boolean valid = switch (m.getType()) {
+                case DELIVERY_PUSH -> {
+                    if (!(m instanceof DeliveryPushMessage d)) yield false;
+                    d.validateFields(); yield true;
+                }
+                case DELIVERY_SYNC_RESULT -> {
+                    if (!(m instanceof DeliverySyncResultMessage d)) yield false;
+                    d.validateFields(); yield true;
+                }
+                case DELIVERY_ACK_RESULT -> {
+                    if (!(m instanceof DeliveryAckResultMessage d)) yield false;
+                    d.validateFields(); yield true;
+                }
                 case REGISTER_RESULT, LOGIN_RESULT, ERROR -> m instanceof ResultMessage r
                         && r.getCode() != null && r.getMessage() != null
                         && r.isSuccess() == (r.getCode() == ErrorCode.OK)

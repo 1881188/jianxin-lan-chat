@@ -11,6 +11,8 @@ import java.util.UUID;
 /** Transport validation only. Business rules and authentication belong to handlers/services. */
 final class SessionProtocol {
     private static final Set<Class<?>> ALLOWED = Set.of(
+            DeliveryItem.class, DeliveryPushMessage.class, DeliverySyncRequestMessage.class,
+            DeliverySyncResultMessage.class, DeliveryAckMessage.class, DeliveryAckResultMessage.class, long[].class,
             ChatMessage.class, GroupRequestMessage.class, GroupResultMessage.class, GroupSummary.class, GroupAction.class, RegisterMessage.class, LoginMessage.class, ResultMessage.class,
             OnlineUsersMessage.class, PrivateMessage.class, GroupMessage.class, FileMessage.class,
             FileStatusMessage.class, FileAbortMessage.class, FileTransferStatus.class,
@@ -36,6 +38,11 @@ final class SessionProtocol {
             UUID.fromString(message.getMessageId());
             require(message.getType() != null && message.getSender() != null, "Missing envelope fields");
             Class<?> expected = switch (message.getType()) {
+                case DELIVERY_PUSH -> DeliveryPushMessage.class;
+                case DELIVERY_SYNC_REQUEST -> DeliverySyncRequestMessage.class;
+                case DELIVERY_SYNC_RESULT -> DeliverySyncResultMessage.class;
+                case DELIVERY_ACK -> DeliveryAckMessage.class;
+                case DELIVERY_ACK_RESULT -> DeliveryAckResultMessage.class;
                 case GROUP_REQUEST -> GroupRequestMessage.class;
                 case GROUP_RESULT -> GroupResultMessage.class;
                 case HISTORY_REQUEST -> HistoryRequestMessage.class;
@@ -52,7 +59,12 @@ final class SessionProtocol {
                 case HEARTBEAT, LOGOUT -> SystemMessage.class;
             };
             require(message.getClass() == expected, "Message class/type mismatch");
-            if (message instanceof GroupRequestMessage g) { g.validateFields();
+            if (message instanceof DeliveryPushMessage d) { d.validateFields();
+            } else if (message instanceof DeliverySyncRequestMessage d) { d.validateFields();
+            } else if (message instanceof DeliverySyncResultMessage d) { d.validateFields();
+            } else if (message instanceof DeliveryAckMessage d) { d.validateFields();
+            } else if (message instanceof DeliveryAckResultMessage d) { d.validateFields();
+            } else if (message instanceof GroupRequestMessage g) { g.validateFields();
             } else if (message instanceof GroupResultMessage g) { g.validateFields();
             } else if (message instanceof FileStatusMessage f) { f.validateFields();
             } else if (message instanceof FileAbortMessage f) { f.validateFields();
