@@ -28,13 +28,12 @@ public final class ServerApplication {
         var authentication = new LoginMessageHandler(users, sessions, server::requestOnlineUsersBroadcast);
         router.register(MessageType.REGISTER, RegisterMessage.class, authentication::register);
         router.register(MessageType.LOGIN, LoginMessage.class, authentication::login);
-        router.register(MessageType.PRIVATE_CHAT, PrivateMessage.class,
-                new PrivateMessageHandler(sessions, new MessageService(new JdbcMessageRepository(database))));
+        var deliveries = new com.team.chat.repository.jdbc.JdbcDeliveryStore(database);
+        new QueuedChatHandler(sessions, deliveries).register(router);
+        new DeliveryRequestHandler(sessions, deliveries).register(router);
         var groupService = new GroupService(new JdbcGroupRepository(database), new JdbcUserRepository(database));
         new GroupManagementHandler(sessions,
                 new com.team.chat.server.group.ServiceGroupManagementOperations(groupService)).register(router);
-        router.register(MessageType.GROUP_CHAT, GroupMessage.class,
-                new GroupMessageHandler(sessions, new com.team.chat.repository.jdbc.JdbcGroupMessageStore(database)));
         router.register(MessageType.HISTORY_REQUEST, HistoryRequestMessage.class,
                 new HistoryMessageHandler(new HistoryService(new JdbcMessageRepository(database),
                         groupService)));

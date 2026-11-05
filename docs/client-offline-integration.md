@@ -2,6 +2,8 @@
 
 日期：2026-11-05。统一开发分支：`codex/extended-features`。
 
+本页记录 888c595 的 C 整合阶段。后续 B 的 9c9beee 已收到并正式接线，当前状态见 [三端正式离线整合](offline-delivery-integration.md)；下文“B 未收到”仅为当时状态。
+
 ## 来源与当前边界
 
 C 分支 `feat/client-offline-delivery` 的 `5830064` 直接基于 A `e22b6cf`，已快进整合到统一开发分支；C 原分支、main/develop 未修改。C 交接报告称完整回归 364 项通过，最后界面调整后 27 项定向通过；这些是 C 的报告，本轮 A 验证另记。

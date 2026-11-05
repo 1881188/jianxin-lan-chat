@@ -6,7 +6,7 @@
 
 ## 新功能开发分支
 
-用户已决定增加动态群管理、私聊/群聊离线投递和自动重连。开发使用 [codex/extended-features](https://github.com/YDZ-R/java-chat-system/tree/codex/extended-features)，当前 A/B/C 动态群管理已完成代码整合；真实三账号 Socket/SQLite 自动验证通过，多机界面增量验收也已由用户确认。离线投递的公共协议、存储接口与 A 处理器已准备，C 的 `5830064` 已整合并修正旧服务器状态提示兼容问题，见 [A/C 审查整合](docs/client-offline-integration.md)。B 继续按 [离线投递精确契约](docs/offline-delivery-contract.md) 实现持久化，正式入口尚未切换。自动重连仍待实现。原稳定分支继续保留，整体状态见 [开发记录](docs/extended-features-status.md)。
+用户已决定增加动态群管理、私聊/群聊离线投递和自动重连。开发使用 [codex/extended-features](https://github.com/YDZ-R/java-chat-system/tree/codex/extended-features)，动态群管理已完成三方整合和多机界面增量验收。离线投递现已整合 B 的 `9c9beee`、C 的 `5830064` 与 A 处理器，并接入正式 ServerApplication，见 [正式离线接线与增量验收](docs/offline-delivery-integration.md)；不同电脑的 Swing 离线补收验收仍待实际反馈。自动重连仍待实现。原稳定分支保留，整体状态见 [开发记录](docs/extended-features-status.md)。
 
 ## A、B 获取同一套界面
 
@@ -53,6 +53,8 @@ Eclipse：File → Import → Maven → Existing Maven Projects，选择含 `pom
 
 工具箱提供群聊、查看历史、文件传输和退出登录；群聊空间现可创建群、查看我的群、按群号加入、查看成员、退出及群主解散。解散会删除该群历史；用户自定义头像未增加。表情以版本化文本标记通过原有私聊/群聊协议传输，两端更新后显示图片，旧客户端可按文字显示。
 
+私聊/群聊新消息会保存逐人投递记录，离线接收者登录后自动补收；接收模型成功接纳才确认。私聊“服务器已保存”和“接收端已确认”含义不同，均不代表已读；群回显不代表全员送达。升级沿用原数据库自动增量建表，旧历史不批量补发；文件不离线排队、不自动续传。
+
 已通过的私聊、群聊、表情历史和文件增量验收见 [新版界面验收记录](docs/postal-ui-integration.md)，无需因 UI 更新全量重做。心跳空闲与失联恢复已验收；动态群管理的一次增量验收也已通过，见 [三端整合](docs/client-group-integration.md)。其他未确认的边界场景见 [需求核对与收尾分工](docs/requirements-audit.md)。文件进度 100% 不等于服务端确认完成。
 
 ## 心跳与连接恢复
@@ -64,6 +66,7 @@ Eclipse：File → Import → Maven → Existing Maven Projects，选择含 `pom
 ## 交接与设计记录
 
 - [离线投递精确契约与 B/C 开工交接](docs/offline-delivery-contract.md)
+- [离线投递正式接线与增量验收](docs/offline-delivery-integration.md)
 - [离线投递 C 客户端审查与 A/C 协议整合](docs/client-offline-integration.md)
 - [动态群管理三端整合与最短验收](docs/client-group-integration.md)
 - [动态群管理正式接线与并发规则](docs/dynamic-group-integration.md)

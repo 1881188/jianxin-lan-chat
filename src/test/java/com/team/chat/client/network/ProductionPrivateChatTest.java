@@ -42,12 +42,12 @@ class ProductionPrivateChatTest {
             r.next();return r.getInt(1);
         }
     }
-    void assertSaved(PrivateMessage message, String sender) throws Exception {
+    void assertSaved(PrivateMessage message, String sender, int delivered) throws Exception {
         try (var c=db.openConnection();var s=c.prepareStatement("SELECT sender, receiver, content, delivered, sent_at FROM message WHERE message_id=?")) {
             s.setString(1,message.getMessageId());
             try(var r=s.executeQuery()) {
                 assertTrue(r.next());assertEquals(sender,r.getString(1));assertEquals(message.getReceiver(),r.getString(2));
-                assertEquals(message.getContent(),r.getString(3));assertEquals(1,r.getInt(4));
+                assertEquals(message.getContent(),r.getString(3));assertEquals(delivered,r.getInt(4));
                 assertEquals(message.getTimestamp(),r.getLong(5));assertFalse(r.next());
             }
         }
@@ -56,22 +56,32 @@ class ProductionPrivateChatTest {
         try(var alice=new ChatClient();var bob=new ChatClient()) {
             var a=login(alice,"alice");var b=login(bob,"bob");
             alice.sendPrivate("bob","你好，小红！");
-            var received=(PrivateMessage)b.await("private").value();
+            var delivery=((DeliveryPushMessage)b.await("delivery-push").value()).getItem();
+            var received=(PrivateMessage)delivery.message();
             var echo=(PrivateMessage)a.await("private").value();
             assertEquals("alice",received.getSender());assertEquals("你好，小红！",received.getContent());
-            assertEquals(received.getMessageId(),echo.getMessageId());assertEquals("DELIVERED",echo.getDeliveryStatus());
-            assertSaved(echo,"alice");
+            assertEquals(received.getMessageId(),echo.getMessageId());assertEquals("PENDING",echo.getDeliveryStatus());
+            assertSaved(echo,"alice",0);
+            bob.acknowledgeDelivery(new DeliveryAckMessage("bob",new long[]{delivery.sequence()}));
+            assertTrue(((DeliveryAckResultMessage)b.await("delivery-ack").value()).isSuccess());
+            assertEquals("DELIVERED",((PrivateMessage)a.await("private").value()).getDeliveryStatus());
+            assertSaved(echo,"alice",1);
             bob.sendPrivate("alice","收到，回复小明");
-            var reply=(PrivateMessage)a.await("private").value();
+            var replyDelivery=((DeliveryPushMessage)a.await("delivery-push").value()).getItem();
+            var reply=(PrivateMessage)replyDelivery.message();
             var replyEcho=(PrivateMessage)b.await("private").value();
-            assertEquals(reply.getMessageId(),replyEcho.getMessageId());assertSaved(replyEcho,"bob");
+            assertEquals(reply.getMessageId(),replyEcho.getMessageId());assertSaved(replyEcho,"bob",0);
+            alice.acknowledgeDelivery(new DeliveryAckMessage("alice",new long[]{replyDelivery.sequence()}));
+            assertTrue(((DeliveryAckResultMessage)a.await("delivery-ack").value()).isSuccess());
+            assertEquals("DELIVERED",((PrivateMessage)b.await("private").value()).getDeliveryStatus());
+            assertSaved(replyEcho,"bob",1);
             assertEquals(2,count());
         }
     }
-    @Test void offlineRecipientIsRejectedWithoutInsertingRecord() throws Exception {
+    @Test void unknownRecipientIsRejectedWithoutInsertingRecord() throws Exception {
         try(var alice=new ChatClient()) {
             var a=login(alice,"alice");alice.sendPrivate("offline","hello");
-            assertEquals(ErrorCode.USER_OFFLINE,((ResultMessage)a.await("error").value()).getCode());
+            assertEquals(ErrorCode.INVALID_REQUEST,((ResultMessage)a.await("error").value()).getCode());
             assertEquals(0,count());
         }
     }
@@ -84,7 +94,7 @@ class ProductionPrivateChatTest {
             alice.sendPrivate("bob","must not arrive");
             assertEquals(ErrorCode.DATABASE_ERROR,((ResultMessage)a.await("error").value()).getCode());
             assertEquals(0,count());
-            assertFalse(b.events.stream().anyMatch(e->e.type().equals("private")));
+            assertFalse(b.events.stream().anyMatch(e->e.type().equals("delivery-push")));
         }
     }
     @Test void statusUpdateFailureDoesNotClaimSuccessfulDeliveryEcho() throws Exception {
@@ -94,8 +104,11 @@ class ProductionPrivateChatTest {
                 s.execute("CREATE TRIGGER fail_update BEFORE UPDATE ON message BEGIN SELECT RAISE(ABORT, 'test'); END");
             }
             alice.sendPrivate("bob","written but not marked");
-            var received=(PrivateMessage)b.await("private").value();
-            assertEquals(ErrorCode.DATABASE_ERROR,((ResultMessage)a.await("error").value()).getCode());
+            var delivery=((DeliveryPushMessage)b.await("delivery-push").value()).getItem();
+            var received=(PrivateMessage)delivery.message();
+            assertEquals("PENDING",((PrivateMessage)a.await("private").value()).getDeliveryStatus());
+            bob.acknowledgeDelivery(new DeliveryAckMessage("bob",new long[]{delivery.sequence()}));
+            assertEquals(ErrorCode.DATABASE_ERROR,((DeliveryAckResultMessage)b.await("delivery-ack").value()).getCode());
             try(var c=db.openConnection();var s=c.createStatement();var r=s.executeQuery("SELECT delivered FROM message")) {
                 assertTrue(r.next());assertEquals(0,r.getInt(1));
             }
@@ -128,9 +141,14 @@ class ProductionPrivateChatTest {
             alice.login("alice");bob.login("bob");
             var forged=new PrivateMessage(java.util.UUID.randomUUID().toString(),"mallory","bob","hello",1234,1,"DELIVERED");
             alice.send(forged);
-            var received=(PrivateMessage)bob.next(MessageType.PRIVATE_CHAT);
+            var delivery=((DeliveryPushMessage)bob.next(MessageType.DELIVERY_PUSH)).getItem();
+            var received=(PrivateMessage)delivery.message();
             var echo=(PrivateMessage)alice.next(MessageType.PRIVATE_CHAT);
-            assertEquals("alice",received.getSender());assertEquals("PENDING",received.getDeliveryStatus());assertSaved(echo,"alice");
+            assertEquals("alice",received.getSender());assertEquals("PENDING",received.getDeliveryStatus());assertSaved(echo,"alice",0);
+            bob.send(new DeliveryAckMessage("mallory",new long[]{delivery.sequence()}));
+            assertTrue(((DeliveryAckResultMessage)bob.next(MessageType.DELIVERY_ACK_RESULT)).isSuccess());
+            assertEquals("DELIVERED",((PrivateMessage)alice.next(MessageType.PRIVATE_CHAT)).getDeliveryStatus());
+            assertSaved(echo,"alice",1);
             alice.send(forged);
             assertEquals(ErrorCode.DATABASE_ERROR,((ResultMessage)alice.next(MessageType.ERROR)).getCode());
             for(String content:new String[]{"   ","x".repeat(4001)}) {

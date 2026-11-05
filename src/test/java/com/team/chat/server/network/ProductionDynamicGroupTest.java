@@ -58,7 +58,7 @@ class ProductionDynamicGroupTest {
             assertTrue(bob.group(GroupAction.JOIN,id,null).isSuccess());assertTrue(bob.group(GroupAction.JOIN,id,null).isSuccess());
             assertEquals(List.of("alice","bob"),alice.group(GroupAction.MEMBERS,id,null).getMembers());
             var message=new GroupMessage("outsider",id,"真实群消息");bob.send(message);
-            assertEquals("bob",alice.take(GroupMessage.class).getSender());assertEquals(message.getMessageId(),bob.take(GroupMessage.class).getMessageId());
+            assertEquals("bob",alice.take(DeliveryPushMessage.class).getItem().message().getSender());assertEquals(message.getMessageId(),bob.take(GroupMessage.class).getMessageId());
             assertTrue(new JdbcMessageRepository(db).findById(message.getMessageId()).isPresent());
             assertEquals(ErrorCode.GROUP_PERMISSION_DENIED,bob.group(GroupAction.DISBAND,id,null).getCode());
             assertEquals(ErrorCode.GROUP_PERMISSION_DENIED,alice.group(GroupAction.LEAVE,id,null).getCode());

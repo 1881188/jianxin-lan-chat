@@ -8,6 +8,8 @@
 
 阶段二后续：C 的 5830064 已整合并补齐旧服务器 DELIVERED 状态文案兼容修复，见 [A/C 整合记录](client-offline-integration.md)。目前等待 B 的实际 JDBC 离线实现，公共字段和 B 四方法不变；正式离线闭环尚未启用。
 
+阶段二正式接线更新：B 的 9c9beee 已整合，ServerApplication 已注册 QueuedChatHandler / DeliveryRequestHandler 并使用 B 真实 JdbcDeliveryStore，C 模型接纳后确认也已接入。以上“等待 B / 尚未启用”保留为阶段记录，当前生产代码与新增检查见 [正式离线接线](offline-delivery-integration.md)。待三人 Swing 增量实机反馈；自动重连仍未实现。
+
 ## 范围与阶段
 
 1. 动态群管理：创建、我的群列表、成员列表、按群号加入、普通成员退出、群主解散。群主不能直接退出，需先解散；第一版不增加邀请审批、踢人、转让群主。普通成员不得解散，非成员不得查看成员/发群消息/查询群历史。群名 1–40 个 Java 字符；每群最多 100 人、每人最多 100 个群，B 在事务中落实限额，不能悄悄截断响应。群名无需全局唯一。

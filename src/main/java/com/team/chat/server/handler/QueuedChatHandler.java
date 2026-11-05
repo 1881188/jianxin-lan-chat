@@ -9,7 +9,7 @@ import com.team.chat.server.session.SessionManager;
 import java.io.IOException;
 import java.util.*;
 
-/** Prepared replacement for live-only handlers. Not wired until B/C stage two is integrated. */
+/** Production save-before-send adapter for live/offline delivery using B's durable recipient rows. */
 public final class QueuedChatHandler {
     private final SessionManager sessions;
     private final DeliveryStore store;

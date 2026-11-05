@@ -9,7 +9,7 @@ import com.team.chat.server.session.SessionManager;
 import java.io.IOException;
 import java.util.*;
 
-/** Prepared stage-two adapter. Production registers it only after B/C are integrated. */
+/** Production authenticated synchronization/acknowledgement adapter over B's durable recipient store. */
 public final class DeliveryRequestHandler {
     private final SessionManager sessions;
     private final DeliveryStore store;

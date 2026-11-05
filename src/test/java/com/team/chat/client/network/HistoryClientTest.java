@@ -72,18 +72,19 @@ class HistoryClientTest {
     @Test void liveChatKeepsWorkingAlongsideIndependentHistoryCallback() throws Exception {
         try (var alice = new ChatClient(); var bob = new ChatClient()) {
             var a = login(alice, "alice"); var b = login(bob, "bob");
-            alice.sendPrivate("bob", "实时消息"); var live = (PrivateMessage) b.await("private").value(); a.await("private");
+            alice.sendPrivate("bob", "实时消息"); var live = (PrivateMessage)((DeliveryPushMessage)b.await("delivery-push").value()).getItem().message(); a.await("private");
             var page = query(bob, b, "bob", MessageType.PRIVATE_CHAT, "alice", 0, 30, null);
             assertEquals(live.getMessageId(), page.getEntries().get(0).messageId());
-            bob.sendPrivate("alice", "查询后仍可回复"); assertEquals("查询后仍可回复", ((PrivateMessage) a.await("private").value()).getContent());
+            bob.sendPrivate("alice", "查询后仍可回复"); assertEquals("查询后仍可回复", ((PrivateMessage)((DeliveryPushMessage)a.await("delivery-push").value()).getItem().message()).getContent());
         }
     }
-    @Test void offlineIsExplicitlyUnsupportedUntilProductionWiring() throws Exception {
+    @Test void wiredOfflineSyncHasIndependentCorrelationAndDoesNotBackfillOldHistory() throws Exception {
         try(var client=new ChatClient()) {
             var probe=login(client,"alice");var request=new DeliverySyncRequestMessage("alice",30,0,0);
             client.requestDeliverySync(request);
             var result=(DeliverySyncResultMessage)probe.await("delivery-sync").value();
-            assertEquals(request.getMessageId(),result.getRequestId());assertEquals(ErrorCode.UNSUPPORTED_MESSAGE,result.getCode());
+            assertEquals(request.getMessageId(),result.getRequestId());assertEquals(ErrorCode.OK,result.getCode());
+            assertTrue(result.getItems().isEmpty());assertFalse(result.hasMore());
             assertTrue(query(client,probe,"alice",MessageType.PRIVATE_CHAT,"bob",0,30,null).isSuccess());
         }
     }

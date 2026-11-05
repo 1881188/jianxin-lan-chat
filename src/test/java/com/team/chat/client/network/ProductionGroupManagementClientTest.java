@@ -53,9 +53,9 @@ class ProductionGroupManagementClientTest {
             assertTrue(request(carol,c,GroupAction.JOIN,id,null).isSuccess());
             assertEquals(List.of("alice","bob","carol"),request(bob,b,GroupAction.MEMBERS,id,null).getMembers());
             bob.sendGroup(id,"[表情包·纸狐1·在呢]");
-            var received=(GroupMessage)a.await("group").value();
+            var received=(GroupMessage)((DeliveryPushMessage)a.await("delivery-push").value()).getItem().message();
             assertEquals(received.getMessageId(),((GroupMessage)b.await("group").value()).getMessageId());
-            assertEquals(received.getMessageId(),((GroupMessage)c.await("group").value()).getMessageId());
+            assertEquals(received.getMessageId(),((DeliveryPushMessage)c.await("delivery-push").value()).getItem().message().getMessageId());
             assertEquals("bob",received.getSender());
             var query=new HistoryRequestMessage("carol",MessageType.GROUP_CHAT,null,id,30,null);carol.requestHistory(query);
             assertEquals(received.getMessageId(),((HistoryResultMessage)c.await("history").value()).getEntries().get(0).messageId());
@@ -72,7 +72,11 @@ class ProductionGroupManagementClientTest {
             assertEquals(ErrorCode.GROUP_PERMISSION_DENIED,request(carol,c,GroupAction.JOIN,id,null).getCode());
             assertTrue(new JdbcMessageRepository(db).findById(received.getMessageId()).isEmpty());
             alice.sendPrivate("carol","群解散后私聊仍正常");
-            assertEquals("群解散后私聊仍正常",((PrivateMessage)c.await("private").value()).getContent());
+            var privateDelivery=((DeliveryPushMessage)c.await("delivery-push").value()).getItem();
+            assertEquals("群解散后私聊仍正常",((PrivateMessage)privateDelivery.message()).getContent());
+            assertEquals("PENDING",((PrivateMessage)a.await("private").value()).getDeliveryStatus());
+            carol.acknowledgeDelivery(new DeliveryAckMessage("carol",new long[]{privateDelivery.sequence()}));
+            assertTrue(((DeliveryAckResultMessage)c.await("delivery-ack").value()).isSuccess());
             assertEquals("DELIVERED",((PrivateMessage)a.await("private").value()).getDeliveryStatus());
         }
     }

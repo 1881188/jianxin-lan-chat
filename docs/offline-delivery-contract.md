@@ -6,6 +6,8 @@
 
 后续更新：C 的 5830064 已整合，A 补充旧服务器确认文案兼容修复及协议配合测试，完整构建 369 项通过，详见 [A/C 整合](client-offline-integration.md)。B 四方法和公共字段不变，B 可继续基于 e22b6cf 开发；真实 SQLite 离线接线仍待 B 提交后完成。
 
+正式接线后续：B 的 9c9beee 已纳入，A 已在 ServerApplication 中注册这两个处理器，替换旧在线发送路径；C 接收确认也已整合。下文“未注册”的段落描述初始协议交付时状态，不表示当前入口仍未启用。当前装配与实际验证边界见 [正式接线记录](offline-delivery-integration.md)。本契约的字段、四方法、事务和客户端确认规则不变。
+
 ## 当前交付和阶段开关
 
 A 已提供 common 中五种消息、`DeliveryItem`、`repository.DeliveryStore` / `DeliveryPage`、服务端 `DeliveryRequestHandler` / `QueuedChatHandler`、双端对象流校验和路由类型映射。两处理器只通过存储接口调用 B，没有 SQL 实现；`ServerApplication` 尚未注册它们，现有私聊/群聊处理器仍是上一阶段行为。认证后尝试新请求会收到关联的 `UNSUPPORTED_MESSAGE`；不会假装补发成功。

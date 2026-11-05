@@ -86,7 +86,7 @@ class ProductionFileTransferTest {
         var request = (FileMessage) a.await("file").value();
         alice.acceptFile(request.getTransferId(), target);
         bob.sendPrivate("alice", "文件连接上的聊天消息");
-        assertEquals("文件连接上的聊天消息", ((PrivateMessage) a.await("private").value()).getContent());
+        assertEquals("文件连接上的聊天消息", ((PrivateMessage)((DeliveryPushMessage)a.await("delivery-push").value()).getItem().message()).getContent());
         a.awaitFile(COMPLETED); b.awaitFile(COMPLETED);
         assertStored(request.getTransferId(), "COMPLETED");
         assertEquals(-1, Files.mismatch(input, target));

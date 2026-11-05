@@ -56,8 +56,10 @@ class ProductionGroupChatTest {
             for (int i = 0; i < clients.size(); i++) {
                 String text = "真实群聊 " + i; clients.get(i).sendGroup(id, text);
                 GroupMessage first = null;
-                for (var probe : probes) {
-                    var received = (GroupMessage) probe.await("group").value();
+                for (int recipient=0;recipient<probes.size();recipient++) {
+                    var probe=probes.get(recipient);
+                    var received = recipient==i ? (GroupMessage)probe.await("group").value()
+                            : (GroupMessage)((DeliveryPushMessage)probe.await("delivery-push").value()).getItem().message();
                     assertEquals(text, received.getContent()); assertEquals(id, received.getGroupId());
                     assertEquals(FixedGroupSetupMain.MEMBERS.get(i), received.getSender());
                     if (first == null) first = received;
@@ -100,7 +102,7 @@ class ProductionGroupChatTest {
         try (var alice = new ChatClient(); var bob = new ChatClient()) {
             var a = login(alice, "alice_test", false); var b = login(bob, "bob_test", false);
             bob.sendGroup(id, "after restart, carol offline");
-            var received = (GroupMessage) a.await("group").value();
+            var received = (GroupMessage)((DeliveryPushMessage)a.await("delivery-push").value()).getItem().message();
             assertEquals(received.getMessageId(), ((GroupMessage) b.await("group").value()).getMessageId());
             assertEquals(2, new JdbcMessageRepository(db).findGroupHistory(id, 20).size());
             assertEquals(FixedGroupSetupMain.MEMBERS, new JdbcGroupRepository(db).findMembers(id));

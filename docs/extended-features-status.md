@@ -2,7 +2,7 @@
 
 分支 codex/extended-features，更新日期 2026-11-05。
 
-当前 A/B 动态群管理业务已接入正式 ServerApplication，群发送校验/落库/接收成员快照使用同一 SQLite 事务。C 的群管理界面/真实网关 8897df0 已整合，新增群管理多机手工闭环已由用户逐步确认通过（实际测试群号 2，现已解散）。离线投递已交付公共协议、存储接口与 A 处理器，C 接收确认 5830064 已整合，等待 B 实际持久化后正式接线；自动重连尚未实现。阶段性测试记录保留下文，正式接线见 [动态群整合](dynamic-group-integration.md)，群管理界面实测见 [三端整合](client-group-integration.md)，离线接口见 [阶段二契约](offline-delivery-contract.md)，本轮 C 整合见 [A/C 审查](client-offline-integration.md)。
+当前 A/B/C 动态群管理已正式接线且多机增量验收通过（实际测试群号 2，现已解散）。离线投递也已整合 B 的 9c9beee、C 的 5830064 及 A 处理器，正式 ServerApplication 使用真实 JdbcDeliveryStore；403 项完整构建通过，三人 Swing 离线补收实机反馈待完成。自动重连尚未实现。阶段性记录保留下文，当前离线装配与增量操作见 [正式离线整合](offline-delivery-integration.md)，字段见 [阶段二契约](offline-delivery-contract.md)。
 
 群管理验收记录提交 8d0ecc6 仅更新文档，不修改代码或生产数据库、不新增或重跑自动测试；318 项通过是当时沿用的代码整合构建结果。后续阶段二开发见文末，不混用各轮测试数字。
 
@@ -49,3 +49,13 @@ C 的 feat/client-offline-delivery / 5830064 已快进纳入统一分支。A 审
 定向 21 项通过；新增 A 准备处理器与 C 真实网关/协调器/接纳模型的两项整合测试，验证 70 条混合消息三页补收、实时/补发重叠不重复、模型接纳后确认、私聊相同 UUID 状态推进。完整 JDK 17 / Maven verify：369 项全部通过，0 失败、0 错误、0 跳过，JAR 构建成功。相对 C 分支的 364 项增加 3 项状态兼容测试及 2 项协议整合测试。
 
 本轮整合测试使用测试存储/认证/群列表夹具，不替代 B SQLite 离线事务或多机界面验收。生产入口仍未启用离线投递；B 按原四方法接口继续开发即可，无需因 C 整合暂停重做。具体边界与后续见 [A/C 整合记录](client-offline-integration.md)。
+
+## A/B/C 离线投递正式接线（2026-11-05）
+
+B feat/offline-delivery-persistence / 9c9beee 已通过 745a224 纳入；A 审查事务、分页、本人 ACK、旧库追加表和退群清理后，正式注册 QueuedChatHandler / DeliveryRequestHandler，替换旧在线发送路由。C 的模型接纳后 ACK 已整合，公共协议和 B 四方法不变，B/C 原分支、main/develop 未修改。
+
+受影响的旧正式接线测试改为“先保存 PENDING、接收新投递包、ACK 事务后才 DELIVERED”，保留原拒绝、伪造身份、数据库回滚和防重复断言；不存在接收账号仍拒绝，已注册但离线账号可以排队。历史独立回调和文件连接上的聊天继续验证。
+
+第一轮定向 54 项、新增正式三方离线整合 4 项分别通过。完整 JDK 17 / Maven verify：403 项全部通过，0 失败、0 错误、0 跳过，JAR 构建成功（前一轮 369 + B 30 + 新增 4）。新增四项用实际 ServerApplication + B SQLite + C 网关/接收协调器/接纳模型，覆盖 70 条混合三页补收、本人接纳后确认、稳定序号跨正式服务器重启、退出/再加入/解散队列隔离；不再使用阶段性测试存储替身。
+
+所有测试使用临时数据库和随机端口，没有操作用户实际 chat.db 或当前 5050/5051，也没有进行 Swing 多机代点。现在进入一次私聊/群聊离线补收的现场增量验收，启动日志应出现 DELIVERY_SYNC_REQUEST、DELIVERY_ACK。逐步操作见 [正式离线整合](offline-delivery-integration.md)，自动重连仍待下一阶段。
