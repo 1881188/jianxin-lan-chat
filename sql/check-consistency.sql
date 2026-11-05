@@ -25,4 +25,21 @@ SELECT 'INVALID_MESSAGE_TYPE_OR_TARGET', 'message', message_id
 FROM message
 WHERE type NOT IN ('PRIVATE_CHAT', 'GROUP_CHAT', 'FILE_REQUEST')
    OR (type = 'GROUP_CHAT' AND (group_id IS NULL OR receiver IS NOT NULL))
-   OR (type IN ('PRIVATE_CHAT', 'FILE_REQUEST') AND (receiver IS NULL OR group_id IS NOT NULL));
+   OR (type IN ('PRIVATE_CHAT', 'FILE_REQUEST') AND (receiver IS NULL OR group_id IS NOT NULL))
+UNION ALL
+SELECT 'INVALID_DELIVERY_TARGET', 'message_delivery', CAST(d.sequence AS TEXT)
+FROM message_delivery d LEFT JOIN message m ON m.message_id = d.message_id
+WHERE m.message_id IS NULL OR m.type NOT IN ('PRIVATE_CHAT', 'GROUP_CHAT')
+   OR (m.type = 'PRIVATE_CHAT' AND m.receiver <> d.recipient_username)
+   OR (m.type = 'GROUP_CHAT' AND m.sender = d.recipient_username)
+UNION ALL
+SELECT 'REVOKED_GROUP_DELIVERY', 'message_delivery', CAST(d.sequence AS TEXT)
+FROM message_delivery d JOIN message m ON m.message_id = d.message_id
+WHERE m.type = 'GROUP_CHAT' AND NOT EXISTS
+    (SELECT 1 FROM group_member gm WHERE gm.group_id = m.group_id AND gm.username = d.recipient_username)
+UNION ALL
+SELECT 'DELIVERY_FLAG_MISMATCH', 'message_delivery', CAST(d.sequence AS TEXT)
+FROM message_delivery d JOIN message m ON m.message_id = d.message_id
+WHERE (m.type = 'PRIVATE_CHAT' AND
+    ((d.state = 'ACKNOWLEDGED' AND m.delivered <> 1) OR (d.state = 'PENDING' AND m.delivered <> 0)))
+   OR (m.type = 'GROUP_CHAT' AND m.delivered <> 0);

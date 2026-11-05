@@ -90,3 +90,23 @@ CREATE INDEX IF NOT EXISTS idx_message_group_history
 CREATE INDEX IF NOT EXISTS idx_message_unread
     ON message(receiver, delivered, sent_at)
     WHERE receiver IS NOT NULL AND delivered = 0;
+
+-- Stage two is additive: existing messages are not backfilled into delivery queues.
+CREATE TABLE IF NOT EXISTS message_delivery (
+    sequence INTEGER PRIMARY KEY AUTOINCREMENT CHECK (sequence > 0),
+    message_id TEXT NOT NULL,
+    recipient_username TEXT NOT NULL,
+    state TEXT NOT NULL DEFAULT 'PENDING',
+    acknowledged_at INTEGER,
+    UNIQUE (message_id, recipient_username),
+    FOREIGN KEY (message_id) REFERENCES message(message_id)
+        ON UPDATE CASCADE ON DELETE CASCADE,
+    FOREIGN KEY (recipient_username) REFERENCES user(username)
+        ON UPDATE CASCADE ON DELETE CASCADE,
+    CHECK (state IN ('PENDING', 'ACKNOWLEDGED')),
+    CHECK ((state = 'PENDING' AND acknowledged_at IS NULL)
+        OR (state = 'ACKNOWLEDGED' AND acknowledged_at IS NOT NULL AND acknowledged_at >= 0))
+);
+
+CREATE INDEX IF NOT EXISTS idx_delivery_pending
+    ON message_delivery(recipient_username, state, sequence);
