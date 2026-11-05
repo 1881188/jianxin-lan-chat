@@ -250,6 +250,13 @@ public final class JdbcGroupRepository implements GroupRepository {
                 throw new GroupPermissionException("Owner must disband instead of leaving");
             if (!hasMember(connection, groupId, username)) throw denied();
             try (PreparedStatement statement = connection.prepareStatement(
+                    "DELETE FROM message_delivery WHERE recipient_username = ? AND message_id IN "
+                            + "(SELECT message_id FROM message WHERE group_id = ?)")) {
+                statement.setString(1, username);
+                statement.setLong(2, groupId);
+                statement.executeUpdate();
+            }
+            try (PreparedStatement statement = connection.prepareStatement(
                     "DELETE FROM group_member WHERE group_id = ? AND username = ?")) {
                 statement.setLong(1, groupId);
                 statement.setString(2, username);
