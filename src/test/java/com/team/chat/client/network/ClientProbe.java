@@ -7,6 +7,9 @@ import javax.swing.SwingUtilities;
 import static org.junit.jupiter.api.Assertions.*;
 
 final class ClientProbe implements ClientEventListener {
+    public void onDeliveryPush(DeliveryPushMessage m){add("delivery-push",m);}
+    public void onDeliverySyncResult(DeliverySyncResultMessage m){add("delivery-sync",m);}
+    public void onDeliveryAckResult(DeliveryAckResultMessage m){add("delivery-ack",m);}
     record Event(String type, Object value, boolean edt) {}
     final BlockingQueue<Event> events = new LinkedBlockingQueue<>();
     final BlockingQueue<com.team.chat.client.file.FileTransferUpdate> fileUpdates = new LinkedBlockingQueue<>();

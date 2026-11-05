@@ -15,6 +15,15 @@ import javax.swing.SwingUtilities;
  * 监听器注册/移除和网关生命周期由未来的网关实现负责。
  */
 public final class EdtClientEventListener implements ClientEventListener {
+    public void onDeliveryPush(com.team.chat.common.model.DeliveryPushMessage message) {
+        Objects.requireNonNull(message);SwingUtilities.invokeLater(()->delegate.onDeliveryPush(message));
+    }
+    public void onDeliverySyncResult(com.team.chat.common.model.DeliverySyncResultMessage result) {
+        Objects.requireNonNull(result);SwingUtilities.invokeLater(()->delegate.onDeliverySyncResult(result));
+    }
+    public void onDeliveryAckResult(com.team.chat.common.model.DeliveryAckResultMessage result) {
+        Objects.requireNonNull(result);SwingUtilities.invokeLater(()->delegate.onDeliveryAckResult(result));
+    }
     @Override public void onGroupResult(com.team.chat.common.model.GroupResultMessage result) {
         Objects.requireNonNull(result);
         SwingUtilities.invokeLater(() -> delegate.onGroupResult(result));

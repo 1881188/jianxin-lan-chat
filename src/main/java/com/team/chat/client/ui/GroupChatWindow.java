@@ -158,6 +158,20 @@ final class GroupChatWindow extends JDialog implements ClientEventListener {
         revoked.remove(summary.groupId());memberships.put(summary.groupId(),summary);
         store.open(summary.groupId(),summary.name()).title=summary.name();
     }
+    void applyDeliveryGroups(List<GroupSummary> summaries) {
+        if(released)return;
+        var ids=summaries.stream().map(GroupSummary::groupId).collect(java.util.stream.Collectors.toSet());
+        for(var conversation:store.all())if(!ids.contains(conversation.id))forgetGroup(conversation.id);
+        summaries.forEach(this::remember);refreshGroups();
+        if(selected==null&&!model.isEmpty())groups.setSelectedIndex(0);
+        updateSend();
+    }
+    boolean permitsDelivery(long id) { return !released&&authenticated&&memberships.containsKey(id)&&!revoked.contains(id); }
+    boolean acceptDelivery(GroupMessage message) {
+        if(!permitsDelivery(message.getGroupId()))return false;
+        onGroupMessage(message);
+        return store.open(message.getGroupId(),null).messages.containsKey(message.getMessageId());
+    }
     @Override public void onGroupResult(GroupResultMessage result) {
         if(released||managementPending==null||!managementPending.getMessageId().equals(result.getRequestId())
                 ||managementPending.getAction()!=result.getAction()||managementPending.getGroupId()!=result.getGroupId())return;
@@ -249,14 +263,14 @@ final class GroupChatWindow extends JDialog implements ClientEventListener {
             empty.add(StickerAssets.mascot(0,120)); gap(empty, 24);
             empty.add(label(selected == null ? "让好想法，在群里相遇" : "从第一句话开始", 23, TEXT)); gap(empty, 14);
             empty.add(label("发送后的消息以服务器回显为准", 13, MUTED)); messages.add(empty);
-        } else for (GroupMessage message : selected.messages.values()) {
+        } else for (GroupMessage message : selected.messages.values().stream().sorted(java.util.Comparator.comparingLong(GroupMessage::getTimestamp).thenComparing(GroupMessage::getMessageId)).toList()) {
             boolean own = self.equals(message.getSender());
             JPanel row = panel(new BorderLayout(), SURFACE); row.setOpaque(false); row.setBorder(new EmptyBorder(0, 0, 18, 0));
             JPanel body = vertical(SURFACE); body.setOpaque(false);
             String time = DateTimeFormatter.ofPattern("HH:mm").format(Instant.ofEpochMilli(message.getTimestamp()).atZone(ZoneId.systemDefault()));
             body.add(label((own ? "我" : message.getSender()) + "   " + time, 11, MUTED)); gap(body, 7);
             JComponent bubble=MessageContent.view(message.getContent(),own,350);body.add(bubble);
-            if (own) { gap(body, 5); body.add(label(demo ? "演示回显" : "服务器回显 · 不代表全员已读", 10, MUTED)); }
+            if (own) { gap(body, 5); body.add(label(demo ? "演示回显" : "服务器已保存 · 不代表全员送达或已读", 10, MUTED)); }
             body.setPreferredSize(new Dimension(Math.max(210,bubble.getPreferredSize().width), body.getPreferredSize().height)); row.add(body, own ? BorderLayout.EAST : BorderLayout.WEST);
             row.setMaximumSize(new Dimension(Integer.MAX_VALUE, row.getPreferredSize().height)); messages.add(row);
         }

@@ -8,6 +8,11 @@ import java.nio.file.Path;
  * 业务结果通过 {@link ClientEventListener} 在 EDT 中异步通知。
  */
 public interface ChatGateway extends AutoCloseable {
+    default void requestDeliverySync(com.team.chat.common.model.DeliverySyncRequestMessage request) { throw new UnsupportedOperationException("离线投递尚未接线"); }
+    default void acknowledgeDelivery(com.team.chat.common.model.DeliveryAckMessage request) { throw new UnsupportedOperationException("离线投递尚未接线"); }
+    default void cancelDelivery(String requestId) { }
+    /** Abort an overloaded receiver; do not acknowledge discarded deliveries. */
+    default void abortDelivery() { logout(); }
     /** 使用公共 UDP 发现协议寻找服务器并建立连接。 */
     void discoverAndConnect();
 

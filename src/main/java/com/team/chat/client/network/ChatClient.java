@@ -31,6 +31,8 @@ public final class ChatClient extends AbstractChatGateway {
     private long authSerial;
     private final HistoryRequests historyRequests = new HistoryRequests();
     private final GroupRequests groupRequests = new GroupRequests();
+    private final DeliveryRequests deliveryRequests = new DeliveryRequests();
+    private int queuedDeliveries;
     private volatile ClientFileTransfers files;
 
     public ChatClient() { this(3000, ProtocolConstants.UDP_PORT); }
@@ -179,6 +181,19 @@ public final class ChatClient extends AbstractChatGateway {
                             var result = (GroupResultMessage) message;
                             if (groupRequests.accept(result, username)) emit(l -> l.onGroupResult(result));
                         }
+                        case DELIVERY_PUSH -> {
+                            var push=(DeliveryPushMessage)message;
+                            DeliveryRequests.validateRecipient(push.getItem(),username);
+                            emitDelivery(epoch,l->l.onDeliveryPush(push));
+                        }
+                        case DELIVERY_SYNC_RESULT -> {
+                            var result=(DeliverySyncResultMessage)message;
+                            if(deliveryRequests.accept(result,username))emitDelivery(epoch,l->l.onDeliverySyncResult(result));
+                        }
+                        case DELIVERY_ACK_RESULT -> {
+                            var result=(DeliveryAckResultMessage)message;
+                            if(deliveryRequests.accept(result))emitDelivery(epoch,l->l.onDeliveryAckResult(result));
+                        }
                         case FILE_REQUEST, FILE_ACCEPT, FILE_REJECT, FILE_DATA, FILE_COMPLETE, FILE_STATUS -> {
                             if (files == null) throw new IOException("登录前收到文件事件");
                             files.receive(message);
@@ -279,6 +294,51 @@ public final class ChatClient extends AbstractChatGateway {
         }
     }
     public void cancelGroup(String id) { groupRequests.remove(id); }
+    /** Bound deliveries waiting for EDT too, not just the coordinator's ACK queue. */
+    private void emitDelivery(long epoch,java.util.function.Consumer<ClientEventListener> event) {
+        if(++queuedDeliveries>200) { disconnect(epoch,new IOException("离线接收队列已满，请重新登录补收"));return; }
+        emit(l->{if(current(epoch))event.accept(l);});
+        javax.swing.SwingUtilities.invokeLater(()->{synchronized(guard){if(current(epoch))queuedDeliveries--;}});
+    }
+    public void requestDeliverySync(DeliverySyncRequestMessage request) {
+        request.validateFields();
+        synchronized(guard) {
+            requireDeliverySession(request.getSender());
+            if(!deliveryRequests.add(request))throw new IllegalStateException("已有离线分页请求");
+            sendDelivery(request);
+        }
+    }
+    public void acknowledgeDelivery(DeliveryAckMessage request) {
+        request.validateFields();
+        synchronized(guard) {
+            requireDeliverySession(request.getSender());
+            if(!deliveryRequests.add(request))throw new IllegalStateException("已有接收确认请求");
+            sendDelivery(request);
+        }
+    }
+    private void requireDeliverySession(String sender) {
+        if(closed||state!=ClientConnectionState.AUTHENTICATED||!Objects.equals(username,sender))
+            throw new IllegalStateException("离线请求必须属于当前登录账号");
+    }
+    private void sendDelivery(ChatMessage request) {
+        long epoch=generation;
+        deadlines.schedule(()->{synchronized(guard){
+            if(!current(epoch)||!deliveryRequests.contains(request.getMessageId()))return;
+            deliveryRequests.cancel(request.getMessageId());
+            if(request instanceof DeliverySyncRequestMessage sync) {
+                var result=new DeliverySyncResultMessage(sync.getMessageId(),ErrorCode.INTERNAL_ERROR,"离线同步超时，稍后重试",
+                        sync.getAfterSequence(),sync.getThroughSequence(),sync.getAfterSequence(),List.of(),false);
+                emitDelivery(epoch,l->l.onDeliverySyncResult(result));
+            } else {
+                var result=new DeliveryAckResultMessage(request.getMessageId(),ErrorCode.INTERNAL_ERROR,"确认超时，稍后重试",new long[0]);
+                emitDelivery(epoch,l->l.onDeliveryAckResult(result));
+            }
+        }},15,TimeUnit.SECONDS);
+        enqueue(()->{synchronized(guard){if(!current(epoch)||!deliveryRequests.contains(request.getMessageId()))return;}
+            sendNow(request,epoch);});
+    }
+    public void cancelDelivery(String id) { synchronized(guard){deliveryRequests.cancel(id);} }
+    public void abortDelivery() { synchronized(guard){disconnect(generation,new IOException("接收队列异常，请重新登录补收"));} }
     public void requestFile(String receiver, Path source) {
         var current = files;
         if (current == null || state != ClientConnectionState.AUTHENTICATED) { error(ErrorCode.NOT_AUTHENTICATED, "请先登录"); return; }
@@ -319,6 +379,7 @@ public final class ChatClient extends AbstractChatGateway {
             if (heartbeatTask != null) heartbeatTask.cancel(false);
             heartbeatTask = null; heartbeatQueued = false;
             historyRequests.clear();
+            deliveryRequests.clear();queuedDeliveries=0;
             for (var request : groupRequests.drain())
                 emit(l -> l.onGroupResult(GroupRequests.failure(request, ErrorCode.NOT_AUTHENTICATED,
                         "连接已断开，操作结果未知；重新登录后刷新确认")));

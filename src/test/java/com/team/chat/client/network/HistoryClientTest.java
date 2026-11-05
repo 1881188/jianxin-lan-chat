@@ -78,6 +78,15 @@ class HistoryClientTest {
             bob.sendPrivate("alice", "查询后仍可回复"); assertEquals("查询后仍可回复", ((PrivateMessage) a.await("private").value()).getContent());
         }
     }
+    @Test void offlineIsExplicitlyUnsupportedUntilProductionWiring() throws Exception {
+        try(var client=new ChatClient()) {
+            var probe=login(client,"alice");var request=new DeliverySyncRequestMessage("alice",30,0,0);
+            client.requestDeliverySync(request);
+            var result=(DeliverySyncResultMessage)probe.await("delivery-sync").value();
+            assertEquals(request.getMessageId(),result.getRequestId());assertEquals(ErrorCode.UNSUPPORTED_MESSAGE,result.getCode());
+            assertTrue(query(client,probe,"alice",MessageType.PRIVATE_CHAT,"bob",0,30,null).isSuccess());
+        }
+    }
     @Test void wiredProductionGroupListReturnsCorrelatedResultWithoutBreakingHistory() throws Exception {
         try(var client=new ChatClient()) {
             var probe=login(client,"alice");

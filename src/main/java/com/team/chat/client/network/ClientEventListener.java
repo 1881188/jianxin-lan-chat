@@ -13,6 +13,9 @@ import java.util.List;
  * 注册、登录和 ERROR 均使用 A 提供的 ResultMessage。
  */
 public interface ClientEventListener {
+    default void onDeliveryPush(com.team.chat.common.model.DeliveryPushMessage message) { }
+    default void onDeliverySyncResult(com.team.chat.common.model.DeliverySyncResultMessage result) { }
+    default void onDeliveryAckResult(com.team.chat.common.model.DeliveryAckResultMessage result) { }
     default void onGroupResult(com.team.chat.common.model.GroupResultMessage result) { }
     /** Local file state snapshot. COMPLETED requires the server's final acknowledgement. */
     default void onFileTransferUpdated(com.team.chat.client.file.FileTransferUpdate update) { }
