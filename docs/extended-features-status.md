@@ -1,8 +1,10 @@
 # 新增功能开发状态
 
-分支 codex/extended-features，日期 2026-11-02。
+分支 codex/extended-features，更新日期 2026-11-05。
 
-当前 A/B 动态群管理业务已接入正式 ServerApplication，群发送校验/落库/接收成员快照使用同一 SQLite 事务。C 的群管理界面/真实网关 8897df0 已整合，新增群管理多机手工闭环待确认；离线投递和自动重连尚未实现。阶段性测试记录保留下文，最新正式接线见 [动态群整合](dynamic-group-integration.md)。
+当前 A/B 动态群管理业务已接入正式 ServerApplication，群发送校验/落库/接收成员快照使用同一 SQLite 事务。C 的群管理界面/真实网关 8897df0 已整合，新增群管理多机手工闭环已由用户逐步确认通过（实际测试群号 2，现已解散）；离线投递和自动重连尚未实现。阶段性测试记录保留下文，正式接线见 [动态群整合](dynamic-group-integration.md)，本轮界面实测见 [三端整合](client-group-integration.md)。
+
+本轮仅更新验收文档，不修改代码或生产数据库，不新增或重跑自动测试。318 项通过是此前代码整合构建的结果。
 
 完整分工及字段：[三项新增功能交接](extended-features-handoff.md)。
 

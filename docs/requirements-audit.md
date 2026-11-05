@@ -66,4 +66,4 @@ B 的 ccd08e3/45ecf5c 已合入 codex/extended-features，六操作与真实 Gro
 
 ## C 动态群界面已整合
 
-C 的 8897df0 已纳入 codex/extended-features；A/B 服务端接线已由 B 复核通过。当前应统一使用此分支验收新群创建/加入/聊天/退出/解散，流程见 [三端整合](client-group-integration.md)。只安排增量手工检查，不重做旧功能全套；尚未收到实际反馈不标记通过。离线投递、自动重连尚未完成。
+C 的 8897df0 已纳入 codex/extended-features；A/B 服务端接线已由 B 复核通过。截至 2026-11-05 汇总，用户已逐步确认新群创建（群号 2）、加入与成员列表、双向消息无重复、退出、群主解散及解散后不能再加入均符合预期，记录见 [三端整合](client-group-integration.md)。只进行增量手工检查，保留旧功能验收；离线投递、自动重连尚未完成。
