@@ -62,6 +62,7 @@ final class FriendController implements ClientEventListener,AutoCloseable {
     private void decide(FriendAction action){var item=list.getSelectedValue();if(item!=null&&item.receiver().username().equals(self))request(new FriendRequestMessage(self,action,null,item.id()));}
     private void updateActions(){var item=list.getSelectedValue();boolean incoming=item!=null&&item.receiver().username().equals(self);accept.setEnabled(incoming);reject.setEnabled(incoming);list.repaint();}
     void peopleChanged(){list.repaint();}
+    public void onSessionResumed(){if(!closed&&!demo){timer.start();refresh();}}
     public void onDisconnected(Throwable cause){timer.stop();for(String id:pending.keySet())gateway.cancelFriend(id);pending.clear();if(dialog!=null)dialog.dispose();}
     public void close(){closed=true;onDisconnected(null);gateway.removeListener(this);}
     public void onRegisterResult(ResultMessage r){}public void onLoginResult(ResultMessage r){}public void onPrivateMessage(PrivateMessage m){}public void onGroupMessage(GroupMessage m){}

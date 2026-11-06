@@ -189,7 +189,7 @@ public final class ChatServer implements AutoCloseable {
     private void dispatch(ClientSession session, ChatMessage message) {
         MessageType type = message.getType();
         if (type == MessageType.ERROR) { session.close(); return; } // Never create an ERROR reply loop.
-        if (type == MessageType.LOGIN_RESULT || type == MessageType.REGISTER_RESULT || type == MessageType.ONLINE_USERS || type == MessageType.HISTORY_DAYS_RESULT || type == MessageType.HISTORY_RESULT || type == MessageType.FILE_STATUS || type == MessageType.GROUP_RESULT
+        if (type == MessageType.LOGIN_RESULT || type == MessageType.REGISTER_RESULT || type == MessageType.ONLINE_USERS || type == MessageType.SESSION_TOKEN || type == MessageType.RESUME_RESULT || type == MessageType.HISTORY_DAYS_RESULT || type == MessageType.HISTORY_RESULT || type == MessageType.FILE_STATUS || type == MessageType.GROUP_RESULT
                 || type == MessageType.DELIVERY_PUSH || type == MessageType.DELIVERY_SYNC_RESULT || type == MessageType.DELIVERY_ACK_RESULT || type == MessageType.CONTACT_RESULT||type==MessageType.ATTACHMENT_RESULT||type==MessageType.FRIEND_RESULT) {
             replyRequestError(session, message, ErrorCode.INVALID_REQUEST);
             return;
@@ -202,7 +202,7 @@ public final class ChatServer implements AutoCloseable {
             replyRequestError(session, message, ErrorCode.NOT_AUTHENTICATED);
             return;
         }
-        if ((type == MessageType.LOGIN || type == MessageType.REGISTER) && session.username().isPresent()) {
+        if ((type == MessageType.LOGIN || type == MessageType.REGISTER || type==MessageType.RESUME_REQUEST) && session.username().isPresent()) {
             replyRequestError(session, message, ErrorCode.INVALID_REQUEST);
             return;
         }
@@ -226,7 +226,9 @@ public final class ChatServer implements AutoCloseable {
     }
 
     private void replyRequestError(ClientSession session, ChatMessage request, ErrorCode code) {
-        if(request instanceof com.team.chat.common.model.HistoryDaysRequestMessage d){
+        if(request instanceof com.team.chat.common.model.ResumeRequestMessage r){
+            try{session.send(new com.team.chat.common.model.ResumeResultMessage(r.getMessageId(),code,"无法恢复会话，请重新登录",null,0));}catch(IOException|RuntimeException failed){session.close();}
+        }else if(request instanceof com.team.chat.common.model.HistoryDaysRequestMessage d){
             try{session.send(com.team.chat.server.handler.HistoryDaysMessageHandler.failure(d,code,"日期记录暂未加载："+code.name()));}catch(IOException|RuntimeException failed){session.close();}
         }else if(request instanceof com.team.chat.common.model.FriendRequestMessage f){
             try{session.send(new com.team.chat.common.model.FriendResultMessage(f,code,"好友操作未完成："+code.name(),java.util.List.of()));}catch(IOException failure){session.close();}

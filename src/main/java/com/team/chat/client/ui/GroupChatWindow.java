@@ -432,7 +432,8 @@ final class GroupChatWindow extends JDialog implements ClientEventListener {
     public void onConnectionStateChanged(ClientConnectionState state) {
         authenticated = state == ClientConnectionState.AUTHENTICATED; updateSend();
     }
-    public void onDisconnected(Throwable cause) { authenticated = false;cancelReadRequests();cancelManagement();clearPending(); notice.setText("连接已断开，请回到主窗口退出并重新登录"); }
+    public void onSessionResumed(){if(released)return;authenticated=true;refreshMemberships();if(selected!=null)loadRecent(selected.id);updateSend();updatePages();notice.setText("连接已恢复，正在刷新群与离线消息");}
+    public void onDisconnected(Throwable cause) { authenticated = false;cancelReadRequests();cancelManagement();clearPending(); notice.setText("连接中断，等待主窗口恢复；未确认的消息不会自动重发"); }
     private void cancelReadRequests(){
         if(pageHistory!=null){gateway.cancelHistory(pageHistory.getMessageId());pageHistory=null;}
         if(recentHistory!=null){gateway.cancelHistory(recentHistory.getMessageId());recentHistory=null;}

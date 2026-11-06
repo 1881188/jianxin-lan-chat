@@ -25,7 +25,9 @@ public final class ServerApplication {
         var sessions = new SessionManager();
         var router = new MessageRouter();
         var server = new ChatServer(address, tcpPort, udpPort, 32, 5_000, router, sessions);
-        var authentication = new LoginMessageHandler(users, sessions, server::requestOnlineUsersBroadcast);
+        var recoveries=new com.team.chat.server.session.ResumeSessions(sessions);
+        var authentication = new LoginMessageHandler(users, sessions, server::requestOnlineUsersBroadcast,recoveries);
+        router.register(MessageType.RESUME_REQUEST,ResumeRequestMessage.class,new ResumeMessageHandler(recoveries,server::requestOnlineUsersBroadcast));
         router.register(MessageType.REGISTER, RegisterMessage.class, authentication::register);
         router.register(MessageType.LOGIN, LoginMessage.class, authentication::login);
         router.register(MessageType.CONTACT_REQUEST, ContactRequestMessage.class,
@@ -48,7 +50,7 @@ public final class ServerApplication {
             try { session.send(new SystemMessage(MessageType.HEARTBEAT, ProtocolConstants.SERVER_SENDER)); }
             catch (IOException failure) { throw new NetworkException("Heartbeat response failed", failure); }
         });
-        router.register(MessageType.LOGOUT, SystemMessage.class, (session, message) -> session.close());
+        router.register(MessageType.LOGOUT, SystemMessage.class, (session, message) -> {recoveries.revoke(session);session.close();});
         try{
             var attachments=new AttachmentMessageHandler(sessions,new com.team.chat.repository.jdbc.JdbcAttachmentStore(database),
                     database.databasePath().getParent().resolve("attachments").resolve(database.databasePath().getFileName().toString()));

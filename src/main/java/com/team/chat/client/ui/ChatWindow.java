@@ -75,7 +75,7 @@ public final class ChatWindow extends JFrame implements ClientEventListener {
     private String searchNext;
     private final javax.swing.Timer searchDelay=new javax.swing.Timer(300,e->searchUsers(null));
     private ClientConnectionState connectionState = ClientConnectionState.DISCONNECTED;
-    private String currentUser, selected;
+    private String currentUser, selected,sessionUser;
     private Runnable afterConnect;
     private boolean demo, authBusy, sendBusy;
 
@@ -184,6 +184,8 @@ public final class ChatWindow extends JFrame implements ClientEventListener {
             JMenuItem identity=new JMenuItem("我的资料");identity.addActionListener(a->{if(directory!=null)directory.profile(this,currentUser);});menu.add(identity);menu.addSeparator();
             JMenuItem help=new JMenuItem("使用帮助");help.addActionListener(a->showHelp());menu.add(help);
             if(demo){JMenuItem d=new JMenuItem("模拟断线");d.addActionListener(a->{if(gateway instanceof MockChatGateway m)m.simulateDisconnect();});menu.add(d);}
+            if(connectionState==ClientConnectionState.RECONNECTING){JMenuItem cancel=new JMenuItem("停止自动重连");cancel.addActionListener(a->gateway.cancelReconnect());menu.add(cancel);}
+            if(sessionUser!=null&&connectionState!=ClientConnectionState.AUTHENTICATED&&connectionState!=ClientConnectionState.RECONNECTING){JMenuItem retry=new JMenuItem("重新登录");retry.addActionListener(a->showRecoveryLogin("请输入密码重新登录"));menu.add(retry);}
             JMenuItem exit=new JMenuItem("退出登录");exit.addActionListener(a->signOut());menu.add(exit);
             menu.show(toolbox,0,-menu.getPreferredSize().height-6);
         });
@@ -368,6 +370,7 @@ public final class ChatWindow extends JFrame implements ClientEventListener {
         if (!demo) {account.setText("");password.setText("");} else {account.setText("visitor");password.setText("demo");}
     }
     private void releaseGateway() {
+        sessionUser=null;
         if(discoveryWindow!=null){discoveryWindow.dispose();discoveryWindow=null;}discoveryModel.clear();
         searchDelay.stop();searchResults.clear();searchNext=null;browse.latest();
         if(pageHistory!=null&&gateway!=null)gateway.cancelHistory(pageHistory.getMessageId());pageHistory=null;
@@ -416,13 +419,13 @@ public final class ChatWindow extends JFrame implements ClientEventListener {
     }
     public void onConnectionStateChanged(ClientConnectionState next){
         host.setEnabled(!demo&&next==ClientConnectionState.DISCONNECTED);port.setEnabled(!demo&&next==ClientConnectionState.DISCONNECTED);connect.setEnabled(!demo&&next==ClientConnectionState.DISCONNECTED);
-        connectionState=next;status.setText(switch(next){case DISCOVERING->"正在寻找服务器…";case CONNECTING->"正在连接…";case CONNECTED->"已连接 · 等待登录";case AUTHENTICATED->demo?"演示连接中":"已连接服务器";case DISCONNECTED->"连接已断开";});
+        connectionState=next;status.setText(switch(next){case RECONNECTING->"连接中断 · 正在自动重连…";case DISCOVERING->"正在寻找服务器…";case CONNECTING->"正在连接…";case CONNECTED->"已连接 · 等待登录";case AUTHENTICATED->demo?"演示连接中":"已连接服务器";case DISCONNECTED->"连接已断开";});
         loginNotice.setText(status.getText());
         if(next==ClientConnectionState.CONNECTED&&afterConnect!=null){Runnable r=afterConnect;afterConnect=null;r.run();}
         if(next==ClientConnectionState.DISCONNECTED){finishAuth();sendBusy=false;send.setEnabled(false);}
     }
     public void onRegisterResult(ResultMessage result){finishAuth();loginNotice.setText(result.isSuccess()?"注册成功，请点击登录进入空间":result.getMessage());}
-    public void onLoginResult(ResultMessage result){finishAuth();if(!result.isSuccess()){loginNotice.setText(result.getMessage());return;}password.setText("");profileName.setText(currentUser);profileName.setToolTipText(currentUser);if(!demo)attachments=new com.team.chat.client.file.ClientAttachments(gateway,currentUser,this::attachmentUpdated);directory=new PeopleDirectory(gateway,currentUser,demo);directory.onChange(this::peopleChanged);groupWindow=new GroupChatWindow(this,gateway,currentUser,demo,attachments,directory);friendships=new FriendController(gateway,currentUser,directory,demo,n->{newFriends.setText(n==0?"新的朋友":"新的朋友（"+n+"）");newFriends.setIcon(n>0?new UnreadDot(px(14)):null);},()->requestContacts(null,false));directory.friendActions(peer->{if(groupWindow!=null)groupWindow.setVisible(false);openPrivateChat(peer);toFront();},friendships::send,()->friendships.open(this));fileWindow=new FileTransferWindow(this,gateway,demo);cards.show(root,"main");tell(demo?"演示模式 · 消息不会保存到服务器":"已登录。发送成功仅代表请求已提交，送达状态等待服务端确认。",false);
+    public void onLoginResult(ResultMessage result){finishAuth();if(!result.isSuccess()){loginNotice.setText(result.getMessage());return;}password.setText("");if(sessionUser!=null&&sessionUser.equals(currentUser)&&directory!=null){directory.onSessionResumed();friendships.onSessionResumed();groupWindow.onSessionResumed();onSessionResumed();cards.show(root,"main");return;}if(sessionUser!=null)discardRetainedSession();sessionUser=currentUser;profileName.setText(currentUser);profileName.setToolTipText(currentUser);if(!demo)attachments=new com.team.chat.client.file.ClientAttachments(gateway,currentUser,this::attachmentUpdated);directory=new PeopleDirectory(gateway,currentUser,demo);directory.onChange(this::peopleChanged);groupWindow=new GroupChatWindow(this,gateway,currentUser,demo,attachments,directory);friendships=new FriendController(gateway,currentUser,directory,demo,n->{newFriends.setText(n==0?"新的朋友":"新的朋友（"+n+"）");newFriends.setIcon(n>0?new UnreadDot(px(14)):null);},()->requestContacts(null,false));directory.friendActions(peer->{if(groupWindow!=null)groupWindow.setVisible(false);openPrivateChat(peer);toFront();},friendships::send,()->friendships.open(this));fileWindow=new FileTransferWindow(this,gateway,demo);cards.show(root,"main");tell(demo?"演示模式 · 消息不会保存到服务器":"已登录。发送成功仅代表请求已提交，送达状态等待服务端确认。",false);
         groupWindow.setUnreadListener(value->{groupUnread=value;updateGroupBadge();});
         if(!demo)requestContacts(null,false);
         if(!demo)deliveryReceiver=new DeliveryReceiver(gateway,currentUser,this::acceptDelivery,groupWindow::applyDeliveryGroups,text->tell(text,false));
@@ -579,7 +582,39 @@ public final class ChatWindow extends JFrame implements ClientEventListener {
     public void onFileRequest(FileMessage message){if(fileWindow!=null)fileWindow.showFor(null);tell("收到文件邀请，请在文件传输窗口选择接受或拒绝",false);}
     public void onFileProgress(String id,long done,long total){ }
     public void onError(ResultMessage error){finishAuth();sendBusy=false;refreshHeading();String text=error.getCode()==ErrorCode.UNSUPPORTED_MESSAGE?"服务器尚未接入此功能；可切换演示模式体验界面":error.getMessage();loginNotice.setText(text);tell(text,true);}
-    public void onDisconnected(Throwable cause){finishAuth();sendBusy=false;online=List.of();filterUsers();refreshHeading();String text=cause==null?"连接已结束":"连接中断或失败，请检查服务端。退出后可重新连接。";loginNotice.setText(text);tell(text,true);}
+    public void onServerEndpoint(String address,int serverPort){if(!demo){host.setText(address);port.setText(String.valueOf(serverPort));}}
+    public void onReconnectScheduled(int attempt,long delayMillis){String text="连接中断，第 "+attempt+" 次自动重连将在 "+Math.max(1,(delayMillis+999)/1000)+" 秒后进行；可在“更多”停止";status.setText(text);tell(text,false);}
+    public void onSessionResumed(){
+        if(sessionUser==null||!sessionUser.equals(currentUser)||groupWindow==null)return;
+        sendBusy=false;contactLoads.clear();requestContacts(null,false);if(selected!=null)requestContacts(selected,false);
+        if(deliveryReceiver!=null)deliveryReceiver.close();deliveryReceiver=new DeliveryReceiver(gateway,currentUser,this::acceptDelivery,groupWindow::applyDeliveryGroups,text->tell(text,false));
+        searchChanged();refreshHeading();tell("连接与登录已恢复，正在补收离线消息；未确认的消息和文件不会自动重发",false);
+    }
+    public void onSessionRecoveryFailed(String reason){showRecoveryLogin(reason);}
+    private void showRecoveryLogin(String reason){
+        finishAuth();password.setText("");if(sessionUser!=null){currentUser=sessionUser;account.setText(sessionUser);}
+        if(groupWindow!=null)groupWindow.setVisible(false);if(fileWindow!=null)fileWindow.setVisible(false);if(discoveryWindow!=null)discoveryWindow.setVisible(false);
+        cards.show(root,"login");loginNotice.setText(reason);password.requestFocusInWindow();
+    }
+    private void discardRetainedSession(){
+        if(deliveryReceiver!=null){deliveryReceiver.close();deliveryReceiver=null;}
+        if(groupWindow!=null){groupWindow.dispose();groupWindow=null;}if(friendships!=null){friendships.close();friendships=null;}
+        if(directory!=null){directory.close();directory=null;}if(attachments!=null){attachments.close();attachments=null;}
+        if(fileWindow!=null){fileWindow.dispose();fileWindow=null;}if(historyQuery!=null){historyQuery.dispose();historyQuery=null;}
+        if(historyWindow!=null){historyWindow.dispose();historyWindow=null;}if(discoveryWindow!=null){discoveryWindow.dispose();discoveryWindow=null;}
+        history.clear();drafts.clear();unread.clear();knownContacts.clear();profilesLoaded.clear();historyLoaded.clear();contactLoads.clear();searchResults.clear();restoredMessages.clear();serverSaved.clear();
+        searchDelay.stop();searchNext=null;online=List.of();discoveryModel.clear();search.setText("");deliveryInbox.clear();deliveryReceipts.clear();conversationRead.clear();browse.latest();pageHistory=null;selected=null;stickerComposer.clearSticker();composer.setText("");groupUnread=false;updateGroupBadge();sessionUser=null;
+    }
+    public void onDisconnected(Throwable cause){
+        finishAuth();sendBusy=false;online=List.of();contactLoads.clear();searchDelay.stop();
+        if(pageHistory!=null)gateway.cancelHistory(pageHistory.getMessageId());pageHistory=null;
+        if(historyQuery!=null){historyQuery.dispose();historyQuery=null;}
+        if(deliveryReceiver!=null){deliveryReceiver.close();deliveryReceiver=null;}
+        if(directory!=null)directory.onDisconnected(cause);if(friendships!=null)friendships.onDisconnected(cause);if(groupWindow!=null)groupWindow.onDisconnected(cause);
+        if(attachments!=null)attachments.connectionLost();
+        filterUsers();refreshHeading();String text=connectionState==ClientConnectionState.RECONNECTING?"连接中断，正在自动重连；草稿保留，暂时不能发送":cause==null?"连接已结束；可在更多中重新登录":"连接中断，请重新登录";
+        loginNotice.setText(text);tell(text,true);
+    }
 
     private final class UserRenderer implements ListCellRenderer<UserSummary>{
         public Component getListCellRendererComponent(JList<? extends UserSummary> list,UserSummary u,int index,boolean chosen,boolean focus){

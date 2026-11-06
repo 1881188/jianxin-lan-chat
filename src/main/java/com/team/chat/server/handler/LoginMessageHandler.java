@@ -14,8 +14,13 @@ public final class LoginMessageHandler {
     private final UserService users;
     private final SessionManager sessions;
     private final Runnable broadcast;
+    private final com.team.chat.server.session.ResumeSessions recoveries;
 
     public LoginMessageHandler(UserService users, SessionManager sessions, Runnable broadcast) {
+        this(users,sessions,broadcast,null);
+    }
+    public LoginMessageHandler(UserService users,SessionManager sessions,Runnable broadcast,com.team.chat.server.session.ResumeSessions recoveries){
+        this.recoveries=recoveries;
         this.users = Objects.requireNonNull(users);
         this.sessions = Objects.requireNonNull(sessions);
         this.broadcast = Objects.requireNonNull(broadcast);
@@ -45,6 +50,7 @@ public final class LoginMessageHandler {
             // Reserve the username before replying, but publish the session only after LOGIN_RESULT.
             sessions.bindAndSendLoginResult(user, session,
                     new ResultMessage(MessageType.LOGIN_RESULT, true, ErrorCode.OK, "登录成功"));
+            if(recoveries!=null)session.send(recoveries.issue(user,session));
         } catch (AuthenticationException failure) {
             reply(session, MessageType.LOGIN_RESULT, ErrorCode.AUTHENTICATION_FAILED, "用户名或密码错误");
             return;

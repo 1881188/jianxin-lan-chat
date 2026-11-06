@@ -36,7 +36,7 @@ class ProductionDynamicGroupTest {
         }
         void send(ChatMessage m) throws Exception{out.writeObject(m);out.reset();out.flush();}
         <T> T take(Class<T> type) throws Exception {
-            for(int i=0;i<20;i++){Object value=in.readObject();if(value instanceof OnlineUsersMessage)continue;return type.cast(value);}
+            for(int i=0;i<20;i++){Object value=in.readObject();if(value instanceof OnlineUsersMessage||value instanceof SessionTokenMessage)continue;return type.cast(value);}
             throw new AssertionError("too many unrelated roster events");
         }
         void login(String user) throws Exception{send(new LoginMessage(user,"temporary-password"));assertTrue(take(ResultMessage.class).isSuccess());}

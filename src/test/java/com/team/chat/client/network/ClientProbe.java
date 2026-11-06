@@ -7,6 +7,9 @@ import javax.swing.SwingUtilities;
 import static org.junit.jupiter.api.Assertions.*;
 
 final class ClientProbe implements ClientEventListener {
+    public void onReconnectScheduled(int attempt,long delayMillis){add("reconnect-delay",delayMillis);}
+    public void onSessionResumed(){add("resumed",true);}
+    public void onSessionRecoveryFailed(String reason){add("recovery-failed",reason);}
     public void onHistoryDaysResult(HistoryDaysResultMessage result){add("history-days",result);}
     public void onFriendResult(FriendResultMessage result){add("friends",result);}
     public void onContactResult(ContactResultMessage result){add("contacts",result);}

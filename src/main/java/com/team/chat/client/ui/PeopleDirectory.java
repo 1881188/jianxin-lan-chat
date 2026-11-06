@@ -101,6 +101,7 @@ final class PeopleDirectory implements ClientEventListener,AutoCloseable {
         body.add(fields);dialog.setContentPane(body);dialog.pack();dialog.setMinimumSize(new Dimension(470,self.equals(user)?190:300));dialog.setLocationRelativeTo(parent);windows.add(dialog);dialog.setVisible(true);
         if(!demo&&!send(ContactRequestMessage.profile(self,user),ignored->refresh.run()))ensure(List.of(user));
     }
+    public void onSessionResumed(){if(closed)return;connected=true;personalLoaded.clear();ensure(List.copyOf(people.keySet()));}
     public void onDisconnected(Throwable cause){connected=false;retry.stop();for(var request:pending.values())gateway.cancelContacts(request.request().getMessageId());pending.clear();queued.clear();List.copyOf(windows).forEach(Window::dispose);}
     public void close(){closed=true;onDisconnected(null);gateway.removeListener(this);listeners.clear();}
     public void onRegisterResult(ResultMessage r){}public void onLoginResult(ResultMessage r){}public void onPrivateMessage(PrivateMessage m){}public void onGroupMessage(GroupMessage m){}

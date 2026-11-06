@@ -59,15 +59,25 @@ public final class SessionManager {
         if (result.getType() != com.team.chat.common.protocol.MessageType.LOGIN_RESULT || !result.isSuccess()) {
             throw new IllegalArgumentException("Expected successful LOGIN_RESULT");
         }
+        bindAndSendAuthentication(user,session,result,null);
+    }
+    public void bindAndSendResumeResult(UserSummary user,ClientSession session,ClientSession previous,com.team.chat.common.model.ResumeResultMessage result)
+            throws DuplicateLoginException,IOException {
+        if(!result.isSuccess()||!user.username().equals(result.getUsername()))throw new IllegalArgumentException("Expected successful recovery");
+        bindAndSendAuthentication(user,session,result,previous);
+    }
+    private void bindAndSendAuthentication(UserSummary user,ClientSession session,com.team.chat.common.model.ChatMessage result,ClientSession previous)
+            throws DuplicateLoginException,IOException {
         synchronized (membershipLock) {
             if (session.isClosed() || session.username().isPresent()) throw new IllegalStateException("Session not available for login");
             Entry existing = sessions.get(user.username());
-            if (pendingLogins.contains(user.username()) || (existing != null && !existing.session().isClosed())) {
+            if (pendingLogins.contains(user.username()) || (existing != null && !existing.session().isClosed() && existing.session()!=previous)) {
                 throw new DuplicateLoginException("Username is already online");
             }
             pendingLogins.add(user.username());
         }
         try {
+            if(previous!=null&&previous!=session)previous.close();
             session.bindUsername(user.username());
             session.send(result);
             synchronized (membershipLock) {

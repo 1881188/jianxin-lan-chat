@@ -13,6 +13,10 @@ import java.util.List;
  * 注册、登录和 ERROR 均使用 A 提供的 ResultMessage。
  */
 public interface ClientEventListener {
+    default void onServerEndpoint(String host,int port){}
+    default void onReconnectScheduled(int attempt,long delayMillis){}
+    default void onSessionResumed(){}
+    default void onSessionRecoveryFailed(String reason){}
     default void onHistoryDaysResult(com.team.chat.common.model.HistoryDaysResultMessage result){}
     default void onFriendResult(com.team.chat.common.model.FriendResultMessage result){}
     default void onContactResult(com.team.chat.common.model.ContactResultMessage result){}

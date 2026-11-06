@@ -14,6 +14,20 @@ import java.util.concurrent.*;
 public final class ChatClient extends AbstractChatGateway {
     private final ExecutorService writer = Executors.newSingleThreadExecutor(r -> new Thread(r, "chat-client-writer"));
     private final ScheduledExecutorService deadlines = Executors.newSingleThreadScheduledExecutor(r -> new Thread(r, "chat-client-timeouts"));
+    private static final class RecoveryCredential {
+        final String user,token;RecoveryCredential(String user,String token){this.user=user;this.token=token;}
+    }
+    private static final class RecoveryProtocolFailure extends IOException {RecoveryProtocolFailure(String message){super(message);}}
+    private final long[] reconnectDelays;
+    private RecoveryCredential recovery;
+    private ScheduledFuture<?> reconnectTask,forceCloseTask;
+    private volatile boolean reconnecting;
+    private boolean userStopped,userDisconnectPending;
+    private int reconnectAttempt;
+    private long closingEpoch=-1;
+    private String lastHost,pendingResume;
+    private volatile String fileEventIdentity;
+    private int lastPort;
     private final int timeoutMillis;
     private final int discoveryPort;
     private final int heartbeatIntervalMillis;
@@ -22,7 +36,7 @@ public final class ChatClient extends AbstractChatGateway {
     private boolean heartbeatQueued;
     private long lastReceivedNanos;
     private final Object guard = new Object();
-    private long generation;
+    private volatile long generation;
     private Socket socket;
     private DatagramSocket discovery;
     private ObjectOutputStream output;
@@ -46,6 +60,11 @@ public final class ChatClient extends AbstractChatGateway {
                 ProtocolConstants.INACTIVITY_TIMEOUT_MILLIS);
     }
     ChatClient(int timeoutMillis, int discoveryPort, int heartbeatIntervalMillis, int inactivityTimeoutMillis) {
+        this(timeoutMillis,discoveryPort,heartbeatIntervalMillis,inactivityTimeoutMillis,new long[]{1000,2000,4000,8000,15000});
+    }
+    ChatClient(int timeoutMillis,int discoveryPort,int heartbeatIntervalMillis,int inactivityTimeoutMillis,long[] reconnectDelays){
+        if(reconnectDelays==null||reconnectDelays.length==0||reconnectDelays.length>30)throw new IllegalArgumentException();
+        this.reconnectDelays=reconnectDelays.clone();for(long delay:reconnectDelays)if(delay<1||delay>60000)throw new IllegalArgumentException();
         if (heartbeatIntervalMillis <= 0 || inactivityTimeoutMillis <= heartbeatIntervalMillis) throw new IllegalArgumentException();
         this.heartbeatIntervalMillis = heartbeatIntervalMillis;
         this.inactivityTimeoutNanos = TimeUnit.MILLISECONDS.toNanos(inactivityTimeoutMillis);
@@ -64,7 +83,8 @@ public final class ChatClient extends AbstractChatGateway {
     }
     private long begin(ClientConnectionState next) {
         synchronized (guard) {
-            if (closed || state != ClientConnectionState.DISCONNECTED) return -1;
+            if (closed || userDisconnectPending || state != ClientConnectionState.DISCONNECTED) return -1;
+            userStopped=false;reconnectAttempt=0;
             long epoch = ++generation;
             transition(next);
             return epoch;
@@ -110,6 +130,7 @@ public final class ChatClient extends AbstractChatGateway {
     private boolean current(long epoch) { synchronized (guard) { return !closed && generation == epoch; } }
     private void open(String host, int port, long epoch) {
         Socket candidate = new Socket();
+        ResumeRequestMessage resume=null;
         try {
             synchronized (guard) { if (!current(epoch)) { candidate.close(); return; } socket = candidate; }
             candidate.connect(new InetSocketAddress(host, port), timeoutMillis);
@@ -126,9 +147,14 @@ public final class ChatClient extends AbstractChatGateway {
                 lastReceivedNanos = System.nanoTime();
                 heartbeatTask = deadlines.scheduleWithFixedDelay(() -> heartbeat(epoch),
                         heartbeatIntervalMillis, heartbeatIntervalMillis, TimeUnit.MILLISECONDS);
-                transition(ClientConnectionState.CONNECTED);
+                if(reconnecting){
+                    if(recovery==null)throw new RecoveryProtocolFailure("恢复凭证已清除");
+                    resume=new ResumeRequestMessage(recovery.user,recovery.token);pendingResume=resume.getMessageId();String expected=pendingResume;
+                    deadlines.schedule(()->{synchronized(guard){if(current(epoch)&&Objects.equals(expected,pendingResume))disconnect(epoch,new SocketTimeoutException("恢复认证响应超时"));}},15,TimeUnit.SECONDS);
+                }else{lastHost=host;lastPort=port;emit(l->l.onServerEndpoint(host,port));transition(ClientConnectionState.CONNECTED);}
             }
             new Thread(() -> receive(in, epoch), "chat-client-reader-" + epoch).start();
+            if(resume!=null)sendNow(resume,epoch);
         } catch (IOException | RuntimeException failure) { disconnect(epoch, failure); }
     }
     /** Coalesce to one queued heartbeat; the existing writer retains sole ownership of the stream. */
@@ -155,11 +181,30 @@ public final class ChatClient extends AbstractChatGateway {
     private void receive(ObjectInputStream in, long epoch) {
         try {
             while (current(epoch)) {
-                ChatMessage message = IncomingMessages.validate(in.readObject());
+                Object value=in.readObject();ChatMessage message;
+                try{message=IncomingMessages.validate(value);}catch(IOException invalid){throw new RecoveryProtocolFailure("服务器协议不兼容，请统一更新后重新登录");}
                 synchronized (guard) {
                     if (!current(epoch)) return;
                     lastReceivedNanos = System.nanoTime();
+                    if(reconnecting&&pendingResume!=null&&message.getType()!=MessageType.RESUME_RESULT&&message.getType()!=MessageType.HEARTBEAT&&message.getType()!=MessageType.ERROR)
+                        throw new RecoveryProtocolFailure("恢复认证前收到业务消息");
                     switch (message.getType()) {
+                        case SESSION_TOKEN -> {
+                            var token=(SessionTokenMessage)message;
+                            if(state!=ClientConnectionState.AUTHENTICATED||!Objects.equals(username,token.getUsername()))throw new RecoveryProtocolFailure("恢复凭证不属于当前登录");
+                            recovery=new RecoveryCredential(token.getUsername(),token.getToken());
+                        }
+                        case RESUME_RESULT -> {
+                            var result=(ResumeResultMessage)message;
+                            if(!reconnecting||recovery==null||!Objects.equals(pendingResume,result.getRequestId()))throw new RecoveryProtocolFailure("未请求的恢复认证响应");
+                            if(!result.isSuccess()){
+                                if(result.getCode()==ErrorCode.AUTHENTICATION_FAILED||result.getCode()==ErrorCode.DUPLICATE_LOGIN||result.getCode()==ErrorCode.INVALID_REQUEST||result.getCode()==ErrorCode.UNSUPPORTED_MESSAGE){endRecovery(epoch,result.getMessage());return;}
+                                disconnect(epoch,new IOException("服务器暂未恢复认证，请稍后重试"));return;
+                            }
+                            if(!recovery.user.equals(result.getUsername()))throw new RecoveryProtocolFailure("恢复认证身份不一致");
+                            username=recovery.user;pendingResume=null;reconnecting=false;reconnectAttempt=0;installFiles(epoch);transition(ClientConnectionState.AUTHENTICATED);
+                            emit(l->{if(current(epoch))l.onSessionResumed();});
+                        }
                         case FRIEND_RESULT -> {var result=(FriendResultMessage)message;if(friendRequests.accept(result,username))emit(l->{if(current(epoch))l.onFriendResult(result);});}
                         case ATTACHMENT_RESULT -> {
                             var result=(AttachmentResultMessage)message;var call=attachmentCalls.remove(result.getRequestId());
@@ -180,27 +225,25 @@ public final class ChatClient extends AbstractChatGateway {
                             if (pendingLogin == null) throw new IOException("未请求的登录结果");
                             if (result.isSuccess()) {
                                 username = pendingLogin;
-                                files = new ClientFileTransfers(username, m -> sendFileFrame(m, epoch),
-                                        update -> emit(l -> l.onFileTransferUpdated(update)),
-                                        offer -> emit(l -> l.onFileRequest(offer)),
-                                        () -> disconnect(epoch, new IOException("文件接收速度不足，连接已关闭以保护内存")));
+                                fileEventIdentity=username;
+                                installFiles(epoch);
                                 transition(ClientConnectionState.AUTHENTICATED);
                             }
                             pendingLogin = null; pendingAuth = false;
                             emit(l -> l.onLoginResult(result));
                         }
-                        case ERROR -> { pendingAuth = false; pendingLogin = null; emit(l -> l.onError((ResultMessage) message)); }
-                        case ONLINE_USERS -> { var users = List.copyOf(((OnlineUsersMessage) message).getUsers()); emit(l -> l.onOnlineUsersChanged(users)); }
-                        case PRIVATE_CHAT -> emit(l -> l.onPrivateMessage((PrivateMessage) message));
-                        case GROUP_CHAT -> emit(l -> l.onGroupMessage((GroupMessage) message));
+                        case ERROR -> { if(reconnecting){endRecovery(epoch,"恢复认证未获确认，请重新登录");return;}pendingAuth = false; pendingLogin = null; emit(l -> l.onError((ResultMessage) message)); }
+                        case ONLINE_USERS -> { var users = List.copyOf(((OnlineUsersMessage) message).getUsers()); emit(l -> {if(current(epoch))l.onOnlineUsersChanged(users);}); }
+                        case PRIVATE_CHAT -> emit(l -> {if(current(epoch))l.onPrivateMessage((PrivateMessage) message);});
+                        case GROUP_CHAT -> emit(l -> {if(current(epoch))l.onGroupMessage((GroupMessage) message);});
                         case HISTORY_DAYS_RESULT -> {var result=(HistoryDaysResultMessage)message;if(historyDaysRequests.accept(result))emit(l->{if(current(epoch))l.onHistoryDaysResult(result);});}
                         case HISTORY_RESULT -> {
                             var result = (HistoryResultMessage) message;
-                            if (historyRequests.accept(result, username)) emit(l -> l.onHistoryResult(result));
+                            if (historyRequests.accept(result, username)) emit(l -> {if(current(epoch))l.onHistoryResult(result);});
                         }
                         case GROUP_RESULT -> {
                             var result = (GroupResultMessage) message;
-                            if (groupRequests.accept(result, username)) emit(l -> l.onGroupResult(result));
+                            if (groupRequests.accept(result, username)) emit(l -> {if(current(epoch))l.onGroupResult(result);});
                         }
                         case DELIVERY_PUSH -> {
                             var push=(DeliveryPushMessage)message;
@@ -219,13 +262,17 @@ public final class ChatClient extends AbstractChatGateway {
                             if (files == null) throw new IOException("登录前收到文件事件");
                             files.receive(message);
                         }
-                        case LOGOUT -> { disconnect(epoch, null); return; }
+                        case LOGOUT -> { recovery=null;userStopped=true;disconnect(epoch, null); return; }
                         case HEARTBEAT -> { /* Control response, not a chat or successful login. */ }
                         default -> error(ErrorCode.UNSUPPORTED_MESSAGE, "收到尚未开放的文件事件");
                     }
                 }
             }
         } catch (IOException | ClassNotFoundException | RuntimeException failure) { disconnect(epoch, failure); }
+    }
+    private void installFiles(long epoch){
+        String owner=username;
+        files=new ClientFileTransfers(username,m->sendFileFrame(m,epoch),update->emit(l->{if(current(epoch)||update.phase().terminal()&&Objects.equals(fileEventIdentity,owner))l.onFileTransferUpdated(update);}),offer->emit(l->{if(current(epoch))l.onFileRequest(offer);}),()->disconnect(epoch,new IOException("文件接收速度不足，连接已关闭以保护内存")));
     }
     public void register(String user, String password, String nickname) { authenticate(user, password, nickname, false); }
     public void login(String user, String password) { authenticate(user, password, null, true); }
@@ -249,26 +296,16 @@ public final class ChatClient extends AbstractChatGateway {
         });
     }
     public void sendPrivate(String receiver, String content) {
-        if (blank(receiver) || blank(content) || content.length() > 4000) { error(ErrorCode.INVALID_REQUEST, "消息需为 1–4000 个字符"); return; }
-        enqueue(() -> {
-            if (state != ClientConnectionState.AUTHENTICATED) { error(ErrorCode.NOT_AUTHENTICATED, "请先登录"); return; }
-            var message = new PrivateMessage(username, receiver, content);
-            if (sendNow(message, generation)) emit(l -> l.onPrivateMessageSent(message));
-        });
+        if(blank(receiver)||blank(content)||content.length()>4000){error(ErrorCode.INVALID_REQUEST,"消息需为 1–4000 个字符");return;}
+        final long epoch;final PrivateMessage message;
+        synchronized(guard){if(state!=ClientConnectionState.AUTHENTICATED||userDisconnectPending||closed){error(ErrorCode.NOT_AUTHENTICATED,"请先登录");return;}epoch=generation;message=new PrivateMessage(username,receiver,content);}
+        enqueue(()->{if(current(epoch)&&state==ClientConnectionState.AUTHENTICATED&&sendNow(message,epoch))emit(l->{if(current(epoch))l.onPrivateMessageSent(message);});});
     }
-    public void sendGroup(long groupId, String content) {
-        if (groupId <= 0 || blank(content) || content.length() > 4000) {
-            error(ErrorCode.INVALID_REQUEST, "请选择有效群组，消息需为 1–4000 个字符");
-            return;
-        }
-        enqueue(() -> {
-            if (state != ClientConnectionState.AUTHENTICATED) {
-                error(ErrorCode.NOT_AUTHENTICATED, "请先登录");
-                return;
-            }
-            // Display only the server echo: a socket write is not group delivery.
-            sendNow(new GroupMessage(username, groupId, content), generation);
-        });
+    public void sendGroup(long groupId,String content){
+        if(groupId<=0||blank(content)||content.length()>4000){error(ErrorCode.INVALID_REQUEST,"请选择有效群组，消息需为 1–4000 个字符");return;}
+        final long epoch;final GroupMessage message;
+        synchronized(guard){if(state!=ClientConnectionState.AUTHENTICATED||userDisconnectPending||closed){error(ErrorCode.NOT_AUTHENTICATED,"请先登录");return;}epoch=generation;message=new GroupMessage(username,groupId,content);}
+        enqueue(()->{if(current(epoch)&&state==ClientConnectionState.AUTHENTICATED)sendNow(message,epoch);});
     }
     private static HistoryDaysResultMessage daysFailure(HistoryDaysRequestMessage request,ErrorCode code,String text){return new HistoryDaysResultMessage(request,code,text,new long[0]);}
     public void requestHistoryDays(HistoryDaysRequestMessage request){
@@ -431,20 +468,60 @@ public final class ChatClient extends AbstractChatGateway {
     }
     private boolean sendNow(ChatMessage message, long epoch) {
         ObjectOutputStream stream;
-        synchronized (guard) { if (!current(epoch)) return false; stream = output; }
+        synchronized (guard) { if (!current(epoch)||userDisconnectPending) return false; stream = output; }
         try { if (stream == null) throw new IOException("未连接"); stream.writeObject(message); stream.reset(); stream.flush(); return true; }
         catch (IOException failure) { disconnect(epoch, failure); return false; }
     }
-    public void logout() {
-        enqueue(() -> {
-            long epoch = generation;
-            if (output != null) sendNow(new SystemMessage(MessageType.LOGOUT, username == null ? "guest" : username), epoch);
-            disconnect(epoch, null);
-        });
+    private void cancelRetry(){if(reconnectTask!=null)reconnectTask.cancel(false);reconnectTask=null;}
+    public void cancelReconnect(){synchronized(guard){if(!reconnecting)return;userStopped=true;recovery=null;reconnecting=false;pendingResume=null;cancelRetry();disconnect(generation,null);}}
+    private void scheduleReconnect(){
+        if(closed||userStopped||recovery==null||lastHost==null)return;
+        cancelRetry();reconnecting=true;int attempt=++reconnectAttempt;long delay=reconnectDelays[Math.min(attempt-1,reconnectDelays.length-1)];long expected=generation;
+        emit(l->{if(!closed&&reconnecting)l.onReconnectScheduled(attempt,delay);});
+        reconnectTask=deadlines.schedule(()->{synchronized(guard){
+            if(!current(expected)||!reconnecting||userStopped||recovery==null)return;
+            long epoch=++generation;reconnectTask=null;enqueue(()->open(lastHost,lastPort,epoch));
+        }},delay,TimeUnit.MILLISECONDS);
+    }
+    private void endRecovery(long epoch,String reason){
+        if(generation!=epoch)return;recovery=null;userStopped=true;reconnecting=false;pendingResume=null;cancelRetry();disconnect(epoch,null);long stopped=generation;
+        emit(l->{if(!closed&&generation==stopped)l.onSessionRecoveryFailed(reason);});
+    }
+    public void logout(){requestUserDisconnect(false);}
+    private void requestUserDisconnect(boolean closing){
+        synchronized(guard){
+            if(closing&&closed)return;if(closing)closed=true;
+            userStopped=true;recovery=null;reconnecting=false;pendingResume=null;cancelRetry();
+            if(!userDisconnectPending){
+                userDisconnectPending=true;long epoch=generation;closingEpoch=epoch;
+                try{
+                    forceCloseTask=deadlines.schedule(()->finishUserDisconnect(epoch),500,TimeUnit.MILLISECONDS);
+                    writer.execute(()->{
+                        ObjectOutputStream stream;String user;
+                        synchronized(guard){stream=generation==epoch?output:null;user=username;}
+                        try{if(stream!=null&&user!=null){stream.writeObject(new SystemMessage(MessageType.LOGOUT,user));stream.reset();stream.flush();}}
+                        catch(IOException ignored){}finally{finishUserDisconnect(epoch);}
+                    });
+                }catch(RejectedExecutionException stopped){finishUserDisconnect(epoch);}
+            }
+            if(closing)writer.shutdown();
+        }
+    }
+    private void finishUserDisconnect(long epoch){
+        synchronized(guard){
+            if(closingEpoch!=epoch)return;
+            if(generation==epoch)disconnect(epoch,null);userDisconnectPending=false;
+            closingEpoch=-1;
+            if(forceCloseTask!=null)forceCloseTask.cancel(false);forceCloseTask=null;
+            if(closed){writer.shutdownNow();deadlines.shutdownNow();}
+        }
     }
     private void disconnect(long epoch, Throwable cause) {
         synchronized (guard) {
             if (generation != epoch) return;
+            boolean retry=cause!=null&&!closed&&!userStopped&&recovery!=null&&lastHost!=null;
+            boolean fatal=cause instanceof RecoveryProtocolFailure||cause instanceof ObjectStreamException||cause instanceof ClassNotFoundException;
+            if(fatal){retry=false;recovery=null;userStopped=true;}
             generation++;
             if (heartbeatTask != null) heartbeatTask.cancel(false);
             heartbeatTask = null; heartbeatQueued = false;
@@ -461,13 +538,13 @@ public final class ChatClient extends AbstractChatGateway {
             try { if (socket != null) socket.close(); } catch (IOException ignored) { }
             if (discovery != null) discovery.close();
             socket = null; discovery = null; output = null; username = null; pendingLogin = null; pendingAuth = false;
-            transition(ClientConnectionState.DISCONNECTED);
+            pendingResume=null;
+            reconnecting=retry;
+            transition(retry?ClientConnectionState.RECONNECTING:ClientConnectionState.DISCONNECTED);
             emit(l -> l.onDisconnected(cause));
+            if(retry)scheduleReconnect();
+            else if(fatal){long stopped=generation;emit(l->{if(!closed&&generation==stopped)l.onSessionRecoveryFailed("服务器协议不兼容，请统一更新后重新登录");});}
         }
     }
-    public void close() {
-        synchronized (guard) { if (closed) return; closed = true; disconnect(generation, null); }
-        writer.shutdownNow();
-        deadlines.shutdownNow();
-    }
+    public void close(){requestUserDisconnect(true);}
 }

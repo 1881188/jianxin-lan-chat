@@ -28,10 +28,11 @@ public final class ServerMain {
                 server.start();
                 System.out.println("TCP listening on " + (address == null ? "0.0.0.0" : address.getHostAddress()) + ":" + server.tcpPort());
                 System.out.println("UDP discovery listening on port " + server.udpPort());
-                System.out.println("Handlers ready: REGISTER, LOGIN, CONTACT_REQUEST, FRIEND_REQUEST, GROUP_REQUEST, PRIVATE_CHAT, GROUP_CHAT, DELIVERY_SYNC_REQUEST, DELIVERY_ACK, HISTORY_REQUEST, HISTORY_DAYS_REQUEST, FILE_REQUEST, FILE_ACCEPT, FILE_REJECT, FILE_DATA, FILE_COMPLETE, FILE_ABORT, HEARTBEAT, LOGOUT. Press Ctrl+C to stop.");
+                System.out.println("Handlers ready: REGISTER, LOGIN, RESUME_REQUEST, CONTACT_REQUEST, FRIEND_REQUEST, GROUP_REQUEST, PRIVATE_CHAT, GROUP_CHAT, DELIVERY_SYNC_REQUEST, DELIVERY_ACK, HISTORY_REQUEST, HISTORY_DAYS_REQUEST, FILE_REQUEST, FILE_ACCEPT, FILE_REJECT, FILE_DATA, FILE_COMPLETE, FILE_ABORT, HEARTBEAT, LOGOUT. Press Ctrl+C to stop.");
                 System.out.println("Registration, login, persistent private/group chat, acknowledged offline delivery, history queries and verified file transfers are ready.");
                 System.out.println("ATTACHMENT_REQUEST ready: stored private/group attachments, upload once and download later (10 MiB maximum).");
                 System.out.println("FRIEND_REQUEST ready: offline invitations, recipient approval, friends-only private sends; existing contacts are not automatically friends.");
+                System.out.println("RESUME_REQUEST ready: short-lived recovery tokens, automatic same-server reconnect; server restart or token expiry requires password login.");
                 System.out.println("Fixed test group: register alice_test, bob_test, carol_test, then run FixedGroupSetupMain once to print the actual group ID.");
                 server.awaitShutdown();
             } finally {

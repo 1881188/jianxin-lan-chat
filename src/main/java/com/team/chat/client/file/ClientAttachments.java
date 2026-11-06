@@ -18,7 +18,7 @@ public final class ClientAttachments implements AutoCloseable {
     private final AtomicBoolean busy=new AtomicBoolean();
     private final Map<String,AttachmentUpdate> updates=new LinkedHashMap<>();
     private final Set<String> confirmed=new LinkedHashSet<>();
-    private volatile Future<?> task;private volatile boolean closed,cancelRequested;private volatile AttachmentReference active;private volatile Thread worker;
+    private volatile Future<?> task;private volatile boolean closed,cancelRequested,connectionInterrupted;private volatile AttachmentReference active;private volatile Thread worker;
     public ClientAttachments(ChatGateway gateway,String self,Consumer<AttachmentUpdate> listener){this.gateway=gateway;this.self=self;this.listener=listener;}
     public synchronized AttachmentUpdate state(String id){return updates.get(id);}
     /** Only call for a trusted server echo; ordinary clients cannot publish canonical attachment tokens. */
@@ -30,11 +30,12 @@ public final class ClientAttachments implements AutoCloseable {
     public boolean active(String id){var ref=active;return busy.get()&&ref!=null&&ref.id().equals(id);}
     public boolean busy(){return busy.get();}
     public void cancel(){cancelRequested=true;var running=worker;if(running!=null)running.interrupt();}
+    public void connectionLost(){if(busy.get()){connectionInterrupted=true;cancel();}}
     public void upload(AttachmentTarget target,Path source){start(target,null,source,true);}
     public void download(AttachmentTarget target,AttachmentReference reference,Path destination){start(target,reference,destination,false);}
     private void start(AttachmentTarget target,AttachmentReference reference,Path path,boolean upload){
         if(closed||!busy.compareAndSet(false,true))throw new IllegalStateException("请等待当前附件操作完成，或先取消它");
-        cancelRequested=false;
+        cancelRequested=false;connectionInterrupted=false;
         try{task=disk.submit(()->run(target,reference,path,upload));}catch(RejectedExecutionException unavailable){busy.set(false);throw unavailable;}
     }
     private void check()throws InterruptedIOException{if(closed||cancelRequested||Thread.currentThread().isInterrupted())throw new InterruptedIOException("附件操作已取消");}
@@ -87,7 +88,8 @@ public final class ClientAttachments implements AutoCloseable {
             Throwable cause=failure instanceof ExecutionException&&failure.getCause()!=null?failure.getCause():failure;
             boolean cancelled=closed||cancelRequested||Thread.currentThread().isInterrupted()||cause instanceof InterruptedException||cause instanceof InterruptedIOException;
             String detail=cancelled?"已取消；未完成的下载临时文件会清理":cause.getMessage()==null?"操作未完成，请查看聊天记录后再决定是否重试":cause.getMessage();
-            publish(new AttachmentUpdate(target,reference,upload,cancelled?AttachmentUpdate.Phase.CANCELLED:AttachmentUpdate.Phase.FAILED,done,detail,null,started));
+            if(connectionInterrupted)detail="连接中断，未完成的附件不会自动重传；请查看聊天记录后再决定是否重试";
+            publish(new AttachmentUpdate(target,reference,upload,cancelled&&!connectionInterrupted?AttachmentUpdate.Phase.CANCELLED:AttachmentUpdate.Phase.FAILED,done,detail,null,started));
         }finally{
             if(upload&&!saved&&reference!=null)try{gateway.attachment(new AttachmentRequestMessage(self,AttachmentAction.CANCEL,target,reference,0,new byte[0]));}catch(RuntimeException ignored){}
             worker=null;active=null;Thread.interrupted();busy.set(false);

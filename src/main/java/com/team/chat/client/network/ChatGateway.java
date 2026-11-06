@@ -8,6 +8,7 @@ import java.nio.file.Path;
  * 业务结果通过 {@link ClientEventListener} 在 EDT 中异步通知。
  */
 public interface ChatGateway extends AutoCloseable {
+    default void cancelReconnect(){logout();}
     default void requestHistoryDays(com.team.chat.common.model.HistoryDaysRequestMessage request){throw new UnsupportedOperationException("当前版本尚未支持日历记录，请统一更新");}
     default void cancelHistoryDays(String id){}
     default void requestFriend(com.team.chat.common.model.FriendRequestMessage request){throw new UnsupportedOperationException("此网关尚未支持好友申请");}

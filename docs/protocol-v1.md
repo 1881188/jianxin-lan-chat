@@ -80,3 +80,7 @@ PrivateMessage 提供保留原始 ID 和时间的完整构造器，便于 B 从�
 ## 2026-11-06 历史日期统计
 
 新增 HISTORY_DAYS_REQUEST/HISTORY_DAYS_RESULT，按会话、月份、客户端时区和当前类型/关键词返回逐日条数；错误不带统计数据，群权限与查询共用读事务。字段、界面、在途请求/取消与版本统一要求见 [历史日历说明](history-calendar-and-buttons.md)。
+
+## 2026-11-06 恢复认证
+
+新增 SESSION_TOKEN、RESUME_REQUEST、RESUME_RESULT，服务端签发短期随机令牌，内存摘要校验/撤销，并限制为其旧会话接管。客户端不保留密码，恢复结果按 ID/账号关联；主动退出、失效与服务端生命周期边界见 [自动重连契约](automatic-reconnect.md)。需所有端统一更新，原登录/消息 DTO 不复制定义。

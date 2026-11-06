@@ -15,6 +15,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 @Timeout(15)
 class HeartbeatIntegrationTest {
+    @org.junit.jupiter.api.BeforeAll static void initializePlatformEntropy(){java.util.UUID.randomUUID();}
     private static ChatServer responsiveServer(CountDownLatch heartbeats) throws IOException {
         var router = new MessageRouter();
         router.register(MessageType.HEARTBEAT, SystemMessage.class, (session, message) -> {
