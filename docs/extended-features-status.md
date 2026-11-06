@@ -1,8 +1,8 @@
 # 新增功能开发状态
 
-分支 codex/extended-features，更新日期 2026-11-05。
+分支 codex/extended-features，更新日期 2026-11-06。
 
-当前 A/B/C 动态群管理已正式接线且多机增量验收通过（实际测试群号 2，现已解散）。离线投递也已整合 B 的 9c9beee、C 的 5830064 及 A 处理器，正式 ServerApplication 使用真实 JdbcDeliveryStore；403 项完整构建通过，三人 Swing 离线补收实机反馈待完成。自动重连尚未实现。阶段性记录保留下文，当前离线装配与增量操作见 [正式离线整合](offline-delivery-integration.md)，字段见 [阶段二契约](offline-delivery-contract.md)。
+当前 A/B/C 动态群管理已正式接线且多机增量验收通过（实际测试群号 2，现已解散）。离线投递已整合 B 的 9c9beee、C 的 5830064 及 A 处理器，正式 ServerApplication 使用真实 JdbcDeliveryStore；403 项完整构建通过，2026-11-06 本机双客户端 Swing 私聊/群聊自动补收、各显示一次已由用户确认，私聊接收确认提示正常。跨电脑离线增量反馈未单独收到，自动重连尚未实现。阶段性记录保留下文，当前离线装配与实测见 [正式离线整合](offline-delivery-integration.md)，字段见 [阶段二契约](offline-delivery-contract.md)。
 
 群管理验收记录提交 8d0ecc6 仅更新文档，不修改代码或生产数据库、不新增或重跑自动测试；318 项通过是当时沿用的代码整合构建结果。后续阶段二开发见文末，不混用各轮测试数字。
 
@@ -59,3 +59,9 @@ B feat/offline-delivery-persistence / 9c9beee 已通过 745a224 纳入；A 审�
 第一轮定向 54 项、新增正式三方离线整合 4 项分别通过。完整 JDK 17 / Maven verify：403 项全部通过，0 失败、0 错误、0 跳过，JAR 构建成功（前一轮 369 + B 30 + 新增 4）。新增四项用实际 ServerApplication + B SQLite + C 网关/接收协调器/接纳模型，覆盖 70 条混合三页补收、本人接纳后确认、稳定序号跨正式服务器重启、退出/再加入/解散队列隔离；不再使用阶段性测试存储替身。
 
 所有测试使用临时数据库和随机端口，没有操作用户实际 chat.db 或当前 5050/5051，也没有进行 Swing 多机代点。现在进入一次私聊/群聊离线补收的现场增量验收，启动日志应出现 DELIVERY_SYNC_REQUEST、DELIVERY_ACK。逐步操作见 [正式离线整合](offline-delivery-integration.md)，自动重连仍待下一阶段。
+
+## 离线补收本机 Swing 验收（2026-11-06）
+
+用户已在本机正式服务器上运行 alice_test 与 bob_test 两个真实客户端。Bob 退出后重新登录，私聊自动收到一次，Alice 显示接收端已确认；群聊同样退出后重新登录，用户确认“看到了，一次”。源操作和未单独核对项见 [实测记录](offline-delivery-integration.md)。这不是跨电脑离线验收，也不新增分页/重启的手工结果。
+
+仅更新验收文档，沿用上一轮 403 项自动构建，不重复测试。下一阶段由 A 准备短期恢复令牌和恢复认证契约，C 再接自动重试及界面状态，B 配合已有离线队列/历史一致性；目前自动重连代码和实测均未完成。

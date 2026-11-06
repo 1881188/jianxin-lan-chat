@@ -6,7 +6,7 @@
 
 ## 新功能开发分支
 
-用户已决定增加动态群管理、私聊/群聊离线投递和自动重连。开发使用 [codex/extended-features](https://github.com/YDZ-R/java-chat-system/tree/codex/extended-features)，动态群管理已完成三方整合和多机界面增量验收。离线投递现已整合 B 的 `9c9beee`、C 的 `5830064` 与 A 处理器，并接入正式 ServerApplication，见 [正式离线接线与增量验收](docs/offline-delivery-integration.md)；不同电脑的 Swing 离线补收验收仍待实际反馈。自动重连仍待实现。原稳定分支保留，整体状态见 [开发记录](docs/extended-features-status.md)。
+用户已决定增加动态群管理、私聊/群聊离线投递和自动重连。开发使用 [codex/extended-features](https://github.com/YDZ-R/java-chat-system/tree/codex/extended-features)，动态群管理已完成三方整合和多机界面增量验收。离线投递已整合 B 的 `9c9beee`、C 的 `5830064` 与 A 处理器并接入正式入口；2026-11-06 用户确认本机双客户端 Swing 私聊/群聊补收各一次、私聊接收确认正常，见 [正式离线接线与实测](docs/offline-delivery-integration.md)。跨电脑离线增量尚未单独反馈，自动重连仍待实现。原稳定分支保留，整体状态见 [开发记录](docs/extended-features-status.md)。
 
 ## A、B 获取同一套界面
 
