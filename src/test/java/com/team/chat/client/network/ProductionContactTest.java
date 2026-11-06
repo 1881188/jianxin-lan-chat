@@ -63,6 +63,27 @@ class ProductionContactTest {
             assertTrue(new JdbcMessageRepository(db).findAll().isEmpty());
         }
     }
+    @Test void officialGroupUnreadProtocolUsesSessionIdentityAndKeepsReadStateAcrossLogin()throws Exception{
+        var service=new GroupService(new JdbcGroupRepository(db),new JdbcUserRepository(db));var group=service.createGroup("bob","群阅读位置");
+        service.joinGroup("alice",group.id());service.joinGroup("carol",group.id());var store=new JdbcDeliveryStore(db);
+        var first=store.saveGroup(new GroupMessage("bob",group.id(),"first"));
+        long own=first.stream().filter(i->i.recipient().equals("alice")).findFirst().orElseThrow().sequence();
+        long foreign=first.stream().filter(i->i.recipient().equals("carol")).findFirst().orElseThrow().sequence();store.acknowledge("alice",new long[]{own});
+        try(var alice=new ChatClient()){
+            var probe=login(alice);var list=groupRequest(alice,probe,new GroupRequestMessage("carol",GroupAction.LIST_MINE,0,null));
+            assertEquals(own,list.getGroups().get(0).latestSequence());assertEquals(0,list.getGroups().get(0).readSequence());
+            assertEquals(ErrorCode.INVALID_REQUEST,groupRequest(alice,probe,new GroupRequestMessage("carol",GroupAction.MARK_READ,group.id(),null,foreign)).getCode());
+            var read=groupRequest(alice,probe,new GroupRequestMessage("carol",GroupAction.MARK_READ,group.id(),null,own));
+            assertTrue(read.isSuccess());assertEquals(own,read.getGroups().get(0).readSequence());
+        }
+        try(var alice=new ChatClient()){
+            var probe=login(alice);var list=groupRequest(alice,probe,new GroupRequestMessage("carol",GroupAction.LIST_MINE,0,null));
+            assertEquals(own,list.getGroups().get(0).readSequence());assertTrue(store.pending("alice",30,0,0).items().isEmpty());
+        }
+    }
+    GroupResultMessage groupRequest(ChatClient client,ClientProbe probe,GroupRequestMessage request)throws Exception{
+        client.requestGroup(request);var result=(GroupResultMessage)probe.await("management").value();assertEquals(request.getMessageId(),result.getRequestId());return result;
+    }
     @Test void alreadyAcknowledgedConversationFromOfflineSenderRestoresWithoutRequeueOrNewConfirmation()throws Exception{
         var store=new JdbcDeliveryStore(db);var item=store.savePrivate(new PrivateMessage("bob","alice","不用查历史才能看到"));
         store.acknowledge("alice",new long[]{item.sequence()});

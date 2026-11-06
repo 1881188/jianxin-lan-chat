@@ -33,6 +33,12 @@ final class GroupChatWindow extends JDialog implements ClientEventListener {
     private final java.util.Map<Long, Timer> timeouts = new java.util.HashMap<>();
     private boolean authenticated = true, released;
     private HistoryWindow historyWindow;
+    private java.util.function.Consumer<Boolean> unreadListener=ignored->{};
+    private HistoryRequestMessage recentHistory;
+    private long recentThrough;
+    private final java.util.Map<Long,Long> readableThrough=new java.util.HashMap<>();
+    private final java.util.Set<Long> historyLoaded=new java.util.HashSet<>();
+    private final java.util.Map<String,GroupRequestMessage> readRequests=new java.util.HashMap<>();
     private final java.util.Map<Long,GroupSummary> memberships = new java.util.TreeMap<>();
     private GroupRequestMessage managementPending;
     private final java.util.Set<Long> revoked = new java.util.HashSet<>();
@@ -63,8 +69,10 @@ final class GroupChatWindow extends JDialog implements ClientEventListener {
             JPanel row = chosen?card(new BorderLayout(12,0),PALE):clear(new BorderLayout(12,0));
             row.setBorder(new EmptyBorder(14, 10, 14, 8)); row.add(new Avatar("群", 42, PALE), BorderLayout.WEST);
             JPanel text = clearColumn(); text.add(label(value.title, 14, chosen?TEXT:Color.WHITE)); gap(text, 6);
-            text.add(label(value.unread > 0 ? value.unread + " 条未读" : "群号 " + value.id, 11, chosen?MUTED:new Color(0xCDD2E0)));
-            row.add(text); return row;
+            text.add(label(unread(value.id)?"有未读消息":"群号 " + value.id,11,chosen?MUTED:new Color(0xCDD2E0)));
+            row.add(text);
+            if(unread(value.id)){JLabel dot=new JLabel(new UnreadDot(14));dot.setToolTipText("群里有未读消息，打开这个群后清除");row.add(dot,BorderLayout.EAST);}
+            row.getAccessibleContext().setAccessibleName(value.title+(unread(value.id)?"，有未读消息":""));return row;
         });
         groups.addListSelectionListener(e -> { if (!e.getValueIsAdjusting()) select(groups.getSelectedValue()); });
         side.add(scroll(groups)); side.add(label("群列表以服务器确认为准", 11, new Color(0xCDD2E0)), BorderLayout.SOUTH);
@@ -98,11 +106,37 @@ final class GroupChatWindow extends JDialog implements ClientEventListener {
         composer.getInputMap().put(KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, 0), "send-group");
         composer.getActionMap().put("send-group", new AbstractAction() { public void actionPerformed(ActionEvent e) { sendMessage(); } });
         composer.getInputMap().put(KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, InputEvent.SHIFT_DOWN_MASK), "insert-break");
-        addComponentListener(new ComponentAdapter() { public void componentShown(ComponentEvent e) { markRead();refreshMemberships(); } });
+        addComponentListener(new ComponentAdapter() { public void componentShown(ComponentEvent e) { refreshMemberships(); } });
+        addWindowFocusListener(new WindowAdapter(){public void windowGainedFocus(WindowEvent e){if(selected!=null)loadRecent(selected.id);}});
+        groups.addMouseListener(new MouseAdapter(){public void mouseClicked(MouseEvent e){
+            int index=groups.locationToIndex(e.getPoint());
+            if(index>=0&&groups.getCellBounds(index,index).contains(e.getPoint())&&selected==model.get(index))loadRecent(selected.id);
+        }});
         gateway.addListener(this);
         refreshGroups(); if (!model.isEmpty()) groups.setSelectedIndex(0); else render();
         notice.setText(demo ? "模拟群管理：仅本次登录有效；可加入群号 3" : "打开窗口后自动获取我的群，可创建或按群号加入");
         updateSend();
+    }
+    void setUnreadListener(java.util.function.Consumer<Boolean> listener){unreadListener=listener;notifyUnread();}
+    private boolean unread(long id){return demo?store.unread(id):store.unreadFromSequence(id);}
+    private void notifyUnread(){groups.repaint();unreadListener.accept(demo?store.hasUnread():store.hasUnreadFromSequence());}
+    void showWorkspace(){groups.clearSelection();select(null);setVisible(true);toFront();}
+    private void loadRecent(long id){
+        if(demo){markRead();return;}
+        if(released||!authenticated||!isActive()||!memberships.containsKey(id))return;
+        if(recentHistory!=null){if(recentHistory.getGroupId()==id)return;gateway.cancelHistory(recentHistory.getMessageId());}
+        recentHistory=new HistoryRequestMessage(self,MessageType.GROUP_CHAT,null,id,30,null);
+        recentThrough=store.open(id,null).latestSequence;
+        try{gateway.requestHistory(recentHistory);}catch(RuntimeException unavailable){recentHistory=null;notice.setText("最近群消息暂未加载，未读提示已保留");}
+    }
+    public void onHistoryResult(HistoryResultMessage result){
+        if(recentHistory==null||!recentHistory.getMessageId().equals(result.getRequestId()))return;
+        long id=recentHistory.getGroupId();recentHistory=null;
+        if(!result.isSuccess()){notice.setText(result.getMessage());return;}
+        if(!memberships.containsKey(id))return;
+        store.restore(id,result.getEntries());historyLoaded.add(id);
+        readableThrough.merge(id,recentThrough,Math::max);
+        if(selected!=null&&selected.id==id){render();markRead();}
     }
     private void createGroup() {
         String name=JOptionPane.showInputDialog(this,"给大家的群起个名字（1–40 个字符）","创建群",JOptionPane.PLAIN_MESSAGE);
@@ -150,21 +184,27 @@ final class GroupChatWindow extends JDialog implements ClientEventListener {
     }
     private void forgetGroup(long id) {
         if(historyWindow!=null){historyWindow.dispose();historyWindow=null;}
-        if(selected!=null&&selected.id==id)select(null);
+        if(selected!=null&&selected.id==id){groups.clearSelection();select(null);}
         revoked.add(id);memberships.remove(id);store.remove(id);pending.remove(id);
+        historyLoaded.remove(id);
+        readableThrough.remove(id);
+        if(recentHistory!=null&&recentHistory.getGroupId()==id){gateway.cancelHistory(recentHistory.getMessageId());recentHistory=null;}
+        for(var request:List.copyOf(readRequests.values()))if(request.getGroupId()==id){gateway.cancelGroup(request.getMessageId());readRequests.remove(request.getMessageId());}
+        notifyUnread();
         Timer timeout=timeouts.remove(id);if(timeout!=null)timeout.stop();
     }
     private void remember(GroupSummary summary) {
         revoked.remove(summary.groupId());memberships.put(summary.groupId(),summary);
         store.open(summary.groupId(),summary.name()).title=summary.name();
+        store.updateState(summary);
     }
     void applyDeliveryGroups(List<GroupSummary> summaries) {
         if(released)return;
         var ids=summaries.stream().map(GroupSummary::groupId).collect(java.util.stream.Collectors.toSet());
         for(var conversation:store.all())if(!ids.contains(conversation.id))forgetGroup(conversation.id);
         summaries.forEach(this::remember);refreshGroups();
-        if(selected==null&&!model.isEmpty())groups.setSelectedIndex(0);
-        updateSend();
+        if(demo&&selected==null&&!model.isEmpty())groups.setSelectedIndex(0);
+        updateSend();notifyUnread();
     }
     boolean permitsDelivery(long id) { return !released&&authenticated&&memberships.containsKey(id)&&!revoked.contains(id); }
     boolean acceptDelivery(GroupMessage message) {
@@ -172,7 +212,20 @@ final class GroupChatWindow extends JDialog implements ClientEventListener {
         onGroupMessage(message);
         return store.open(message.getGroupId(),null).messages.containsKey(message.getMessageId());
     }
+    boolean acceptDelivery(DeliveryItem item){
+        if(!(item.message() instanceof GroupMessage message)||!acceptDelivery(message))return false;
+        store.observe(message.getGroupId(),item.sequence());notifyUnread();
+        readableThrough.merge(message.getGroupId(),item.sequence(),Math::max);
+        if(selected!=null&&selected.id==message.getGroupId())markRead();return true;
+    }
     @Override public void onGroupResult(GroupResultMessage result) {
+        var read=readRequests.remove(result.getRequestId());
+        if(read!=null){
+            if(!released&&result.isSuccess()&&memberships.containsKey(read.getGroupId())){
+                result.getGroups().forEach(store::updateState);store.viewed(read.getGroupId());notifyUnread();markRead();
+            }else if(!released){notice.setText(result.getMessage());}
+            return;
+        }
         if(released||managementPending==null||!managementPending.getMessageId().equals(result.getRequestId())
                 ||managementPending.getAction()!=result.getAction()||managementPending.getGroupId()!=result.getGroupId())return;
         managementPending=null;
@@ -190,18 +243,18 @@ final class GroupChatWindow extends JDialog implements ClientEventListener {
                 for(var conversation:List.copyOf(store.all()))if(!ids.contains(conversation.id))forgetGroup(conversation.id);
                 result.getGroups().forEach(this::remember);
             }
-            case CREATE,JOIN,MEMBERS -> remember(result.getGroups().get(0));
+            case CREATE,JOIN,MEMBERS,MARK_READ -> remember(result.getGroups().get(0));
             case LEAVE,DISBAND -> forgetGroup(result.getGroupId());
         }
         refreshGroups();
         if(result.getAction()==GroupAction.CREATE||result.getAction()==GroupAction.JOIN)
             groups.setSelectedValue(store.open(result.getGroups().get(0).groupId(),null),true);
-        else if(selected==null&&!model.isEmpty())groups.setSelectedIndex(0);
+        else if(demo&&selected==null&&!model.isEmpty())groups.setSelectedIndex(0);
         if(selected!=null) {
             title.setText(selected.title);
             subtitle.setText("群号 "+selected.id+"  · 群主 "+memberships.get(selected.id).ownerUsername()+(demo?" · 演示":""));
         }
-        notice.setText((demo?"演示 · ":"")+result.getMessage());updateSend();
+        notice.setText((demo?"演示 · ":"")+result.getMessage());updateSend();notifyUnread();
         if(result.getAction()==GroupAction.MEMBERS&&isVisible()) {
             var summary=result.getGroups().get(0);
             DefaultListModel<String> names=new DefaultListModel<>();
@@ -227,9 +280,19 @@ final class GroupChatWindow extends JDialog implements ClientEventListener {
         selected = next; composer.setText(next == null ? "" : next.draft);
         title.setText(next == null ? "选择群聊，汇聚想法" : next.title);
         subtitle.setText(next == null ? "创建一个群，或输入群号加入" : "群号 " + next.id + "  · 群主 " + memberships.get(next.id).ownerUsername() + (demo?" · 演示":""));
-        updateSend(); markRead(); render();
+        updateSend();render();if(next!=null)loadRecent(next.id);
     }
-    private void markRead() { if (selected != null && isVisible()) { selected.unread = 0; groups.repaint(); } }
+    private void markRead(){
+        if(selected==null||!isVisible()||!isActive()||released)return;
+        if(demo){store.viewed(selected.id);notifyUnread();return;}
+        long through=readableThrough.getOrDefault(selected.id,0L);
+        if(!authenticated||!historyLoaded.contains(selected.id)||through<=selected.readSequence||readRequests.size()>=6
+                ||recentHistory!=null&&recentHistory.getGroupId()==selected.id)return;
+        for(var request:readRequests.values())if(request.getGroupId()==selected.id)return;
+        var request=new GroupRequestMessage(self,GroupAction.MARK_READ,selected.id,null,through);
+        readRequests.put(request.getMessageId(),request);
+        try{gateway.requestGroup(request);}catch(RuntimeException unavailable){readRequests.remove(request.getMessageId());notice.setText("群阅读位置暂未保存，未读提示已保留");}
+    }
     private void sendMessage() {
         if (!authenticated || selected == null || !memberships.containsKey(selected.id) || managementPending!=null) { notice.setText("请等待群列表确认并选择群会话"); return; }
         if (pending.containsKey(selected.id)) return;
@@ -280,7 +343,7 @@ final class GroupChatWindow extends JDialog implements ClientEventListener {
     public void onGroupMessage(GroupMessage message) {
         if(released || revoked.contains(message.getGroupId()))return;
         try {
-            boolean fresh = store.receive(message, selected == null ? null : selected.id, isVisible(), self);
+            boolean fresh = store.receive(message, selected == null ? null : selected.id, isVisible()&&isActive(), self);
             if(!memberships.containsKey(message.getGroupId()))refreshMemberships();
             if (fresh && self.equals(message.getSender()) && message.getContent().equals(pending.get(message.getGroupId()))) {
                 long id = message.getGroupId(); pending.remove(id);
@@ -291,7 +354,7 @@ final class GroupChatWindow extends JDialog implements ClientEventListener {
                 } else if (conversation.draft.equals(message.getContent())) conversation.draft = "";
                 updateSend();
             }
-            refreshGroups();
+            refreshGroups();notifyUnread();
             if (fresh && selected != null && selected.id == message.getGroupId()) render();
             if (fresh && self.equals(message.getSender())) notice.setText("群 " + message.getGroupId() + " 已收到服务器回显；不代表全体成员已读");
         } catch (IllegalStateException full) { notice.setText(full.getMessage()); }
@@ -299,7 +362,11 @@ final class GroupChatWindow extends JDialog implements ClientEventListener {
     public void onConnectionStateChanged(ClientConnectionState state) {
         authenticated = state == ClientConnectionState.AUTHENTICATED; updateSend();
     }
-    public void onDisconnected(Throwable cause) { authenticated = false; cancelManagement();clearPending(); notice.setText("连接已断开，请回到主窗口退出并重新登录"); }
+    public void onDisconnected(Throwable cause) { authenticated = false;cancelReadRequests();cancelManagement();clearPending(); notice.setText("连接已断开，请回到主窗口退出并重新登录"); }
+    private void cancelReadRequests(){
+        if(recentHistory!=null){gateway.cancelHistory(recentHistory.getMessageId());recentHistory=null;}
+        readRequests.values().forEach(r->gateway.cancelGroup(r.getMessageId()));readRequests.clear();
+    }
     public void onError(ResultMessage result) {
         clearPending();
         if(result.getCode()==ErrorCode.GROUP_PERMISSION_DENIED) {
@@ -316,7 +383,7 @@ final class GroupChatWindow extends JDialog implements ClientEventListener {
     public void onFileProgress(String id, long done, long total) { }
     @Override public void dispose() {
         if (historyWindow != null) { historyWindow.dispose(); historyWindow = null; }
-        if (!released) { released = true; cancelManagement();clearPending(); gateway.removeListener(this); }
+        if (!released) { released = true;cancelReadRequests();cancelManagement();clearPending();gateway.removeListener(this); }
         super.dispose();
     }
 }

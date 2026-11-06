@@ -33,7 +33,7 @@ class SchemaInitializerTest {
                     tables.add(result.getString(1));
                 }
             }
-            assertEquals(Set.of("chat_group", "file_record", "group_member", "message", "user", "message_delivery", "private_contact"), tables);
+            assertEquals(Set.of("chat_group", "file_record", "group_member", "message", "user", "message_delivery", "private_contact","group_read_state"), tables);
             try (ResultSet result = statement.executeQuery("PRAGMA foreign_keys")) {
                 assertEquals(1, result.getInt(1));
             }

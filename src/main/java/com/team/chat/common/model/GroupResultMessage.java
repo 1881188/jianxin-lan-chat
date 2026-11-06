@@ -41,12 +41,12 @@ public final class GroupResultMessage extends ChatMessage {
             if (member == null || member.isBlank() || member.length() > 100 || !users.add(member))
                 throw new IllegalArgumentException("Invalid/duplicate group member");
         }
-        boolean detail = action == GroupAction.CREATE || action == GroupAction.JOIN || action == GroupAction.MEMBERS;
+        boolean detail = action == GroupAction.CREATE || action == GroupAction.JOIN || action == GroupAction.MEMBERS||action==GroupAction.MARK_READ;
         if ((detail && groups.size() != 1)
                 || ((action == GroupAction.LEAVE || action == GroupAction.DISBAND) && !groups.isEmpty())
                 || (action != GroupAction.MEMBERS && !members.isEmpty()))
             throw new IllegalArgumentException("Unexpected group payload");
-        if ((action == GroupAction.JOIN || action == GroupAction.MEMBERS) && groups.get(0).groupId() != groupId)
+        if ((action == GroupAction.JOIN || action == GroupAction.MEMBERS||action==GroupAction.MARK_READ) && groups.get(0).groupId() != groupId)
             throw new IllegalArgumentException("Wrong response target");
         if (action == GroupAction.MEMBERS && !members.contains(groups.get(0).ownerUsername()))
             throw new IllegalArgumentException("Owner missing from membership");

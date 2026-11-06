@@ -37,9 +37,12 @@ class GroupManagementHandlerTest {
     private static GroupRequestMessage request(GroupAction action) {
         return new GroupRequestMessage("forged-owner", action,
                 action == GroupAction.CREATE || action == GroupAction.LIST_MINE ? 0 : 7,
-                action == GroupAction.CREATE ? "课程群" : null);
+                action == GroupAction.CREATE ? "课程群" : null,action==GroupAction.MARK_READ?1:0);
     }
-    private GroupManagementHandler handler() { return new GroupManagementHandler(sessions, operations(null,null)); }
+    private GroupManagementHandler handler() { return new GroupManagementHandler(sessions,operations(null,null),new com.team.chat.repository.GroupReadStore(){
+        public List<GroupSummary> enrich(String actor,List<GroupSummary> groups){actors.add(actor);return groups;}
+        public void markRead(String actor,long id,long through){actors.add(actor);assertEquals(7,id);assertEquals(1,through);}
+    }); }
     private GroupResultMessage invoke(LoopbackConnection c, GroupManagementHandler handler, GroupRequestMessage request) throws Exception {
         handler.handle(c.server,request);
         var result = (GroupResultMessage)c.read();

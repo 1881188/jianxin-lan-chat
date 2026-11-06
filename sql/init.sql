@@ -119,3 +119,12 @@ CREATE TABLE IF NOT EXISTS private_contact (
     PRIMARY KEY (owner_username, peer_username),
     CHECK (owner_username <> peer_username)
 );
+
+CREATE TABLE IF NOT EXISTS group_read_state (
+    group_id INTEGER NOT NULL,
+    username TEXT NOT NULL,
+    read_sequence INTEGER NOT NULL DEFAULT 0 CHECK (read_sequence >= 0),
+    PRIMARY KEY (group_id, username),
+    FOREIGN KEY (group_id,username) REFERENCES group_member(group_id,username)
+        ON UPDATE CASCADE ON DELETE CASCADE
+);

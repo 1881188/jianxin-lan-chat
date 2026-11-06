@@ -35,7 +35,8 @@ public final class ServerApplication {
         new DeliveryRequestHandler(sessions, deliveries).register(router);
         var groupService = new GroupService(new JdbcGroupRepository(database), new JdbcUserRepository(database));
         new GroupManagementHandler(sessions,
-                new com.team.chat.server.group.ServiceGroupManagementOperations(groupService)).register(router);
+                new com.team.chat.server.group.ServiceGroupManagementOperations(groupService),
+                new com.team.chat.repository.jdbc.JdbcGroupReadStore(database)).register(router);
         router.register(MessageType.HISTORY_REQUEST, HistoryRequestMessage.class,
                 new HistoryMessageHandler(new HistoryService(new JdbcMessageRepository(database),
                         groupService)));

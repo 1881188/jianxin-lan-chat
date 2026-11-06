@@ -31,6 +31,8 @@ public final class ChatWindow extends JFrame implements ClientEventListener {
     private final JLabel characterCount = label("0 / 4000", 11, MUTED), profileName = label("我的空间", 13, TEXT);
     private final JButton login = button("进入演示空间  →", true), register = button("创建账号", false), connect = button("自动发现", false);
     private final JButton send = ReferenceControls.button("send", "发送");
+    private final JButton groupEntry=button("群聊",false);
+    private boolean groupUnread;
     private final JTextArea composer = ReferenceControls.composer();
     private final StickerComposer stickerComposer = new StickerComposer(composer);
     private final JTextField search = ReferenceControls.searchField();
@@ -142,17 +144,19 @@ public final class ChatWindow extends JFrame implements ClientEventListener {
         search.getDocument().addDocumentListener(new DocumentListener(){public void insertUpdate(DocumentEvent e){filterUsers();}public void removeUpdate(DocumentEvent e){filterUsers();}public void changedUpdate(DocumentEvent e){filterUsers();}});
         search.addActionListener(e->openPrivateChat(search.getText()));
         canvas.place(conversationAvatar,473,101,94,94);
-        canvas.place(conversationTitle,590,106,590,48);
-        canvas.place(conversationSubtitle,592,152,575,32);
+        canvas.place(conversationTitle,590,106,440,48);
+        canvas.place(conversationSubtitle,592,152,430,32);
+        groupEntry.setHorizontalTextPosition(SwingConstants.LEFT);groupEntry.setToolTipText("打开群聊列表；圆点表示有群未读消息");
+        groupEntry.addActionListener(e->{if(groupWindow!=null)groupWindow.showWorkspace();});
+        canvas.place(groupEntry,1070,121,170,54);
         conversationTitle.setForeground(new Color(0x202E64));
         JButton toolbox=ReferenceControls.button("toolbox","工具箱");
-        toolbox.setToolTipText("按账号发起私聊、群聊、历史记录、文件传输与账号");
+        toolbox.setToolTipText("按账号发起私聊、历史记录、文件传输与账号");
         toolbox.addActionListener(e->{
             JPopupMenu menu=new JPopupMenu();
             JMenuItem identity=new JMenuItem((demo?"演示模式 · ":"已登录 · ")+currentUser);identity.setEnabled(false);menu.add(identity);menu.addSeparator();
             JMenuItem privateChat=new JMenuItem("按账号发起私聊");privateChat.addActionListener(a->promptPrivateChat());menu.add(privateChat);
             JMenuItem h=new JMenuItem("查看更早记录（分页）");h.addActionListener(a->openHistory());menu.add(h);
-            JMenuItem g=new JMenuItem("群聊空间");g.addActionListener(a->{if(groupWindow!=null){groupWindow.setVisible(true);groupWindow.toFront();}});menu.add(g);
             JMenuItem f=new JMenuItem("文件传输");f.addActionListener(a->{if(fileWindow!=null)fileWindow.showFor(selected);});menu.add(f);
             menu.addSeparator();
             JMenuItem help=new JMenuItem("使用帮助");help.addActionListener(a->showHelp());menu.add(help);
@@ -198,6 +202,7 @@ public final class ChatWindow extends JFrame implements ClientEventListener {
             conversationSubtitle.setFont(new Font("SimSun",Font.PLAIN,px(25)));
             conversationAvatar.setIcon(ReferenceSkin.avatar(portrait(selected),px(94),false));
             toolbox.setFont(new Font("SimSun",Font.PLAIN,px(25)));toolbox.setIcon(ReferenceControls.icon("toolbox",px(42)));toolbox.setIconTextGap(px(9));
+            groupEntry.setFont(new Font("SimSun",Font.PLAIN,px(25)));updateGroupBadge();
             send.setFont(new Font("SimSun",Font.PLAIN,px(29)));send.setIcon(ReferenceControls.icon("send",px(48)));send.setIconTextGap(px(16));
             emoji.setIcon(ReferenceControls.icon("smile",px(41)));attach.setIcon(ReferenceControls.icon("attach",px(41)));
             composer.setFont(new Font("SimSun",Font.PLAIN,px(26)));composer.setBorder(new EmptyBorder(px(10),0,0,0));
@@ -283,7 +288,7 @@ public final class ChatWindow extends JFrame implements ClientEventListener {
     }
     private void releaseGateway() {
         if(deliveryReceiver!=null){deliveryReceiver.close();deliveryReceiver=null;}
-        deliveryInbox.clear();deliveryReceipts.clear();serverSaved.clear();knownContacts.clear();conversationRead.clear();
+        deliveryInbox.clear();deliveryReceipts.clear();serverSaved.clear();knownContacts.clear();conversationRead.clear();groupUnread=false;updateGroupBadge();
         if(gateway!=null)for(var load:contactLoads.values())gateway.cancelContacts(load.request().getMessageId());
         contactLoads.clear();restoredMessages.clear();historyLoaded.clear();profilesLoaded.clear();
         if(fileWindow!=null){fileWindow.dispose();fileWindow=null;}
@@ -329,6 +334,7 @@ public final class ChatWindow extends JFrame implements ClientEventListener {
     }
     public void onRegisterResult(ResultMessage result){finishAuth();loginNotice.setText(result.isSuccess()?"注册成功，请点击登录进入空间":result.getMessage());}
     public void onLoginResult(ResultMessage result){finishAuth();if(!result.isSuccess()){loginNotice.setText(result.getMessage());return;}password.setText("");profileName.setText(currentUser);profileName.setToolTipText(currentUser);groupWindow=new GroupChatWindow(this,gateway,currentUser,demo);fileWindow=new FileTransferWindow(this,gateway,demo);cards.show(root,"main");tell(demo?"演示模式 · 消息不会保存到服务器":"已登录。发送成功仅代表请求已提交，送达状态等待服务端确认。",false);
+        groupWindow.setUnreadListener(value->{groupUnread=value;updateGroupBadge();});
         if(!demo)requestContacts(null,false);
         if(!demo)deliveryReceiver=new DeliveryReceiver(gateway,currentUser,this::acceptDelivery,groupWindow::applyDeliveryGroups,text->tell(text,false));
     }
@@ -337,7 +343,7 @@ public final class ChatWindow extends JFrame implements ClientEventListener {
         if(item.message() instanceof GroupMessage group&&(groupWindow==null||!groupWindow.permitsDelivery(group.getGroupId())))return false;
         boolean accepted=deliveryInbox.receive(item,message->{
             if(message instanceof PrivateMessage privateMessage){saveMessage(privateMessage,true);return true;}
-            return groupWindow.acceptDelivery((GroupMessage)message);
+            return groupWindow.acceptDelivery(item);
         });
         if(accepted&&item.message() instanceof PrivateMessage privateMessage){
             conversationRead.observe(privateMessage.getSender(),item.sequence());userList.repaint();
@@ -345,6 +351,7 @@ public final class ChatWindow extends JFrame implements ClientEventListener {
         }
         return accepted;
     }
+    private void updateGroupBadge(){groupEntry.setIcon(groupUnread?new UnreadDot(px(16)):null);groupEntry.getAccessibleContext().setAccessibleName(groupUnread?"群聊，有未读消息":"群聊");}
     public void onOnlineUsersChanged(List<UserSummary> users){online=List.copyOf(users);users.forEach(user->profilesLoaded.add(user.username()));filterUsers();if(demo&&selected==null&&!people.isEmpty())userList.setSelectedIndex(0);refreshHeading();}
     private void filterUsers(){
         String term=search.getText().strip().toLowerCase(Locale.ROOT);String keep=selected;people.clear();
@@ -451,7 +458,7 @@ public final class ChatWindow extends JFrame implements ClientEventListener {
         // A group event may have been queued before the login callback installed the child listener.
         // Forward through the persistent listener too; messageId deduplication prevents double display.
         groupWindow.onGroupMessage(message);
-        if(!groupWindow.isVisible())tell("群 "+message.getGroupId()+" 有新消息，在工具箱中打开群聊空间查看",false);
+        if(!groupWindow.isVisible())tell("群 "+message.getGroupId()+" 有新消息，点击群聊入口查看",false);
     }
     public void onFileTransferUpdated(com.team.chat.client.file.FileTransferUpdate update){if(fileWindow!=null)fileWindow.update(update);}
     public void onFileRequest(FileMessage message){if(fileWindow!=null)fileWindow.showFor(null);tell("收到文件邀请，请在文件传输窗口选择接受或拒绝",false);}

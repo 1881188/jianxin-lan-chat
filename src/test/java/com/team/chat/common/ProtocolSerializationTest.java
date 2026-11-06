@@ -39,7 +39,7 @@ class ProtocolSerializationTest {
                 ErrorCode.OK, "empty", List.of(), false, null));
         for (var action : GroupAction.values()) {
             long id = action == GroupAction.CREATE || action == GroupAction.LIST_MINE ? 0 : 1;
-            var request = new GroupRequestMessage("alice", action, id, action == GroupAction.CREATE ? "新群" : null);
+            var request = new GroupRequestMessage("alice", action, id, action == GroupAction.CREATE ? "新群" : null,action==GroupAction.MARK_READ?1:0);
             messages.add(request);
             messages.add(new GroupResultMessage(request.getMessageId(), action, id, ErrorCode.GROUP_PERMISSION_DENIED,
                     "denied", List.of(), List.of()));

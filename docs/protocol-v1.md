@@ -5,6 +5,8 @@
 
 本页保留初始协议记录。2026-11-06 新增 CONTACT_REQUEST / CONTACT_RESULT 用于认证后的真实昵称与本人私聊恢复；随后增加联系人保留、分页及独立阅读位置，当前字段和身份约束见 [联系人和未读状态](contact-read-state.md)。沿用版本 1，服务器、客户端须同步更新；不代表新旧二进制可混用。
 
+同日 GROUP_REQUEST 增加 MARK_READ、readThroughSequence；GroupSummary 增加本人群投递位置 latestSequence/readSequence，详见 [群未读](group-unread-and-file-layout.md)。这不是全群送达或发送方已读回执。
+
 ## 已按交接材料实现
 
 - `ChatMessage` 实现 `Serializable`；基类和消息子类显式声明 `serialVersionUID = 1L`。

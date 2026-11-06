@@ -13,11 +13,16 @@ import java.util.*;
 public final class GroupManagementHandler implements MessageHandler<GroupRequestMessage> {
     private final SessionManager sessions;
     private final GroupManagementOperations groups;
+    private final com.team.chat.repository.GroupReadStore readStore;
     private record Payload(String message, List<ChatGroup> groups, List<String> members) { }
 
     public GroupManagementHandler(SessionManager sessions, GroupManagementOperations groups) {
+        this(sessions,groups,null);
+    }
+    public GroupManagementHandler(SessionManager sessions,GroupManagementOperations groups,com.team.chat.repository.GroupReadStore readStore){
         this.sessions = Objects.requireNonNull(sessions);
         this.groups = Objects.requireNonNull(groups);
+        this.readStore=readStore;
     }
     /** Production calls this only after an adapter over B's real service is available. */
     public void register(MessageRouter router) {
@@ -50,10 +55,19 @@ public final class GroupManagementHandler implements MessageHandler<GroupRequest
             var summaries = payload.groups().stream()
                     .sorted(Comparator.comparing(ChatGroup::id))
                     .map(group -> new GroupSummary(group.id(), group.name(), group.ownerUsername())).toList();
+            if(readStore!=null&&!summaries.isEmpty()){
+                summaries=readStore.enrich(actor,summaries);
+                if(request.getAction()!=GroupAction.LIST_MINE&&summaries.size()!=payload.groups().size())
+                    throw new GroupPermissionException("Membership changed while reading group state");
+            }
             var members = new ArrayList<>(payload.members());
             members.sort(Comparator.naturalOrder());
             response = new GroupResultMessage(request.getMessageId(), request.getAction(), request.getGroupId(),
                     ErrorCode.OK, payload.message(), summaries, members);
+        } catch(GroupPermissionException denied){
+            replyError(session,request,ErrorCode.GROUP_PERMISSION_DENIED,"群不存在或你不是该群成员");return;
+        } catch(DatabaseOperationException unavailable){
+            replyError(session,request,ErrorCode.DATABASE_ERROR,"群未读状态暂未加载，请稍后刷新");return;
         } catch (RuntimeException invalidBusinessResult) {
             internalError(session, request, invalidBusinessResult); return;
         }
@@ -76,6 +90,13 @@ public final class GroupManagementHandler implements MessageHandler<GroupRequest
             }
             case LEAVE -> { groups.leaveGroup(actor, id); yield new Payload("已退出群", List.of(), List.of()); }
             case DISBAND -> { groups.disbandGroup(actor, id); yield new Payload("群已解散", List.of(), List.of()); }
+            case MARK_READ -> {
+                if(readStore==null)throw new IllegalArgumentException("Group read state unavailable");
+                readStore.markRead(actor,id,request.getReadThroughSequence());
+                var group=groups.listMyGroups(actor).stream().filter(g->Objects.equals(g.id(),id)).findFirst()
+                        .orElseThrow(()->new GroupPermissionException("No longer a member"));
+                yield new Payload("群阅读位置已保存",List.of(group),List.of());
+            }
         };
     }
     private void internalError(ClientSession session, GroupRequestMessage request, RuntimeException failure) throws NetworkException {

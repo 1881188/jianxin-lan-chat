@@ -28,4 +28,20 @@ class GroupConversationStoreTest {
         assertThrows(IllegalStateException.class, () -> store.open(101, null));
         assertNotNull(store.open(1, null)); store.remove(1); assertNotNull(store.open(101, null));
     }
+    @Test void groupDotsAggregateAndClearingOneKeepsOtherGroupsUnread(){
+        var store=new GroupConversationStore();
+        store.updateState(new com.team.chat.common.model.GroupSummary(1,"甲群","alice",10,0));
+        store.updateState(new com.team.chat.common.model.GroupSummary(2,"乙群","bob",12,0));assertTrue(store.hasUnreadFromSequence());
+        store.updateState(new com.team.chat.common.model.GroupSummary(1,"甲群","alice",10,10));
+        store.updateState(new com.team.chat.common.model.GroupSummary(1,"甲群","alice",8,0));store.observe(1,10);
+        assertFalse(store.unreadFromSequence(1));assertTrue(store.unreadFromSequence(2));assertTrue(store.hasUnreadFromSequence());
+        store.remove(2);assertFalse(store.hasUnreadFromSequence());store.observe(1,15);assertTrue(store.hasUnreadFromSequence());
+    }
+    @Test void restoringHistoryDoesNotInventUnreadAndDoesNotMixGroups(){
+        var store=new GroupConversationStore();var id=java.util.UUID.randomUUID().toString();
+        var entry=new com.team.chat.common.model.HistoryEntry(id,com.team.chat.common.protocol.MessageType.GROUP_CHAT,"bob",null,1,"old",1);
+        store.restore(1,java.util.List.of(entry));store.restore(1,java.util.List.of(entry));assertEquals(1,store.open(1,null).messages.size());
+        assertFalse(store.hasUnread());assertFalse(store.hasUnreadFromSequence());
+        assertThrows(IllegalArgumentException.class,()->store.restore(2,java.util.List.of(entry)));
+    }
 }

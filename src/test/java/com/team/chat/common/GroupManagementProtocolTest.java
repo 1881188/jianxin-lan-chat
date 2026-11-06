@@ -13,13 +13,20 @@ class GroupManagementProtocolTest {
     @ParameterizedTest @EnumSource(GroupAction.class)
     void successShapeMatchesActionAndPreservesCorrelation(GroupAction action) {
         long id = action == GroupAction.CREATE || action == GroupAction.LIST_MINE ? 0 : 7;
-        var request = new GroupRequestMessage("spoofed", action, id, action == GroupAction.CREATE ? "课程群" : null);
+        var request = new GroupRequestMessage("spoofed", action, id, action == GroupAction.CREATE ? "课程群" : null,action==GroupAction.MARK_READ?1:0);
         var groups = action == GroupAction.LEAVE || action == GroupAction.DISBAND ? List.<GroupSummary>of() : List.of(GROUP);
         var members = action == GroupAction.MEMBERS ? List.of("alice", "bob") : List.<String>of();
         var result = new GroupResultMessage(request.getMessageId(), action, id, ErrorCode.OK, "ok", groups, members);
         assertEquals(request.getMessageId(), result.getRequestId());
         assertTrue(result.isSuccess());
         assertEquals(id, result.getGroupId());
+    }
+    @Test void groupReadRequiresPositiveBoundedTargetAndDoesNotAcceptReadFieldsOnOtherActions(){
+        assertThrows(IllegalArgumentException.class,()->new GroupRequestMessage("a",GroupAction.MARK_READ,7,null));
+        assertThrows(IllegalArgumentException.class,()->new GroupRequestMessage("a",GroupAction.MARK_READ,0,null,1));
+        assertThrows(IllegalArgumentException.class,()->new GroupRequestMessage("a",GroupAction.LIST_MINE,0,null,1));
+        assertThrows(IllegalArgumentException.class,()->new GroupSummary(7,"群","a",-1,0));
+        assertThrows(IllegalArgumentException.class,()->result(GroupAction.MARK_READ,ErrorCode.OK,List.of(new GroupSummary(8,"别的群","a")),List.of()));
     }
     @Test void invalidTargetsNamesAndExtraneousFieldsAreRejected() {
         assertThrows(IllegalArgumentException.class, () -> new GroupRequestMessage("a", null, 0, null));

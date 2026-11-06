@@ -43,6 +43,7 @@ final class DemoGroups {
                 if(!joined.contains(id)||!group.ownerUsername().equals(self))return denied(request,"只有群主可以解散");
                 joined.remove(id);groups.remove(id);
             }
+            case MARK_READ -> {if(!joined.contains(id))return denied(request,"当前不是该群成员");summaries.add(group);}
         }
         return new GroupResultMessage(request.getMessageId(),request.getAction(),id,ErrorCode.OK,
                 "演示操作成功，仅在本次登录有效",summaries,members);

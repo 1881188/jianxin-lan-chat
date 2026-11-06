@@ -1,5 +1,7 @@
 # SQLite 数据库设计与 B 个人实现说明
 
+2026-11-06 增补：另新增 private_contact 和 group_read_state，分别保存私聊联系人/阅读位置和逐成员群阅读位置。它们与 message_delivery 的接收确认不同；群阅读位置复合外键指向 group_member，退群/解散级联清除。当前字段与行为见 [私聊联系人](contact-read-state.md) 及 [群未读](group-unread-and-file-layout.md)。下方原始 ER 图保留为阶段材料，最终报告须将这些增补表和关系一并整合。
+
 阶段二更新（2026-11-05）：下面保留原五表设计依据；新增第六表 message_delivery、确认语义和增量迁移见 [B 离线持久化交接](member-b-offline-delivery.md)。不能再用旧私聊 Socket 写出语义描述新投递行的应用确认。
 
 依据：`sql/init.sql`、当前 JDBC / Service 源码；版本基线 `265aba0`。
