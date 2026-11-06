@@ -26,12 +26,13 @@ public final class ChatWindow extends JFrame implements ClientEventListener {
     private final JLabel loginNotice = label("演示模式不会创建真实账号或保存消息", 12, MUTED);
     private final JLabel status = label("尚未连接", 12, MUTED), conversationTitle = label("选择一位伙伴，开始聊天", 20, TEXT);
     private final JLabel conversationSubtitle = label("让每一次交流，都轻松一点。", 12, MUTED);
-    private final JLabel modeBadge = label("演示空间", 12, MUTED), countLabel = label("在线伙伴", 13, MUTED);
+    private final JLabel modeBadge = label("演示空间", 12, MUTED), countLabel = label("我的好友", 13, MUTED);
     private final JLabel notice = label(" ", 12, MUTED);
     private final JLabel characterCount = label("0 / 4000", 11, MUTED), profileName = label("我的空间", 13, TEXT);
     private final JButton login = button("进入演示空间  →", true), register = button("创建账号", false), connect = button("自动发现", false);
     private final JButton send = ReferenceControls.button("send", "发送");
     private final JButton groupEntry=button("群聊",false);
+    private final JButton historySearch=ReferenceControls.button("history-search","查找记录"),older=button("加载更早消息",false),latest=button("返回最新",false),moreSearch=button("更多搜索结果",false);
     private boolean groupUnread;
     private final JTextArea composer = ReferenceControls.composer();
     private final StickerComposer stickerComposer = new StickerComposer(composer);
@@ -61,6 +62,18 @@ public final class ChatWindow extends JFrame implements ClientEventListener {
     private HistoryWindow historyWindow;
     private FileTransferWindow fileWindow;
     private com.team.chat.client.file.ClientAttachments attachments;
+    private PeopleDirectory directory;
+    private HistorySearchWindow historyQuery;
+    private FriendController friendships;
+    private final JButton newFriends=button("新的朋友",false);
+    private final JButton discoverPeople=button("发现在线用户",false);private JDialog discoveryWindow;
+    private final DefaultListModel<UserSummary> discoveryModel=new DefaultListModel<>();
+    private final ConversationBrowse browse=new ConversationBrowse();
+    private HistoryRequestMessage pageHistory;
+    private boolean positionJump,rebuildingPeople;
+    private final Map<String,UserSummary> searchResults=new LinkedHashMap<>();
+    private String searchNext;
+    private final javax.swing.Timer searchDelay=new javax.swing.Timer(300,e->searchUsers(null));
     private ClientConnectionState connectionState = ClientConnectionState.DISCONNECTED;
     private String currentUser, selected;
     private Runnable afterConnect;
@@ -123,7 +136,7 @@ public final class ChatWindow extends JFrame implements ClientEventListener {
     private JPanel buildWorkspace() {
         ReferenceSkin.Canvas canvas=new ReferenceSkin.Canvas();
         search.setOpaque(false);search.setForeground(new Color(0xF1EAF1));search.setCaretColor(Color.WHITE);
-        search.setBorder(BorderFactory.createEmptyBorder());search.setToolTipText("按昵称或账号筛选；输入完整账号后按 Enter 发起私聊");
+        search.setBorder(BorderFactory.createEmptyBorder());search.setToolTipText("搜索账号、昵称或我的备注；可查找离线用户并申请好友");
         search.getAccessibleContext().setAccessibleName("搜索联系人");
         canvas.place(search,126,187,260,43);
         JLabel searchIcon=new JLabel();
@@ -131,42 +144,58 @@ public final class ChatWindow extends JFrame implements ClientEventListener {
         canvas.place(searchIcon,77,191,37,37);
         userList.setOpaque(false);userList.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         userList.setCellRenderer(new UserRenderer());
-        userList.addListSelectionListener(e->{if(!e.getValueIsAdjusting()&&userList.getSelectedValue()!=null)select(userList.getSelectedValue().username());});
+        userList.addListSelectionListener(e->{if(!rebuildingPeople&&!e.getValueIsAdjusting()&&userList.getSelectedValue()!=null){
+            var user=userList.getSelectedValue();
+            if(!demo&&directory!=null&&directory.person(user.username()).friendship()!=FriendState.FRIEND)return;
+            knownContacts.putIfAbsent(user.username(),user);select(user.username());if(!search.getText().isBlank())search.setText("");
+        }});
         userList.addMouseListener(new MouseAdapter(){public void mouseClicked(MouseEvent e){
             int index=userList.locationToIndex(e.getPoint());
             if(index>=0&&userList.getCellBounds(index,index).contains(e.getPoint())){
                 String peer=people.get(index).username();
-                if(!demo&&Objects.equals(peer,selected))requestContacts(peer,false);
+                if(!demo&&directory!=null&&directory.person(peer).friendship()!=FriendState.FRIEND)directory.profile(ChatWindow.this,peer);
+                else if(!demo&&Objects.equals(peer,selected))requestContacts(peer,false);
             }
         }});
+        userList.getInputMap().put(KeyStroke.getKeyStroke(KeyEvent.VK_ENTER,0),"open-person");
+        userList.getActionMap().put("open-person",new AbstractAction(){public void actionPerformed(ActionEvent e){var user=userList.getSelectedValue();if(user!=null)openPrivateChat(user.username());}});
         JScrollPane roster=scroll(userList);roster.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
         // Leave a few design pixels for per-row rounding at fractional desktop scales.
-        canvas.place(roster,48,247,368,468);
-        search.getDocument().addDocumentListener(new DocumentListener(){public void insertUpdate(DocumentEvent e){filterUsers();}public void removeUpdate(DocumentEvent e){filterUsers();}public void changedUpdate(DocumentEvent e){filterUsers();}});
-        search.addActionListener(e->openPrivateChat(search.getText()));
+        canvas.place(roster,48,302,368,413);
+        searchDelay.setRepeats(false);
+        search.getDocument().addDocumentListener(new DocumentListener(){public void insertUpdate(DocumentEvent e){searchChanged();}public void removeUpdate(DocumentEvent e){searchChanged();}public void changedUpdate(DocumentEvent e){searchChanged();}});
+        search.addActionListener(e->{String term=search.getText().strip();for(int i=0;i<people.size();i++)if(people.get(i).username().equals(term)){openPrivateChat(term);return;}
+            searchUsers(null);tell("请选择搜索结果中的具体联系人",false);});
+        moreSearch.addActionListener(e->searchUsers(searchNext));moreSearch.setVisible(false);canvas.place(moreSearch,75,735,300,40);
+        newFriends.addActionListener(e->{if(friendships!=null)friendships.open(this);});canvas.place(newFriends,75,790,300,42);
+        discoverPeople.addActionListener(e->showOnlineUsers());canvas.place(discoverPeople,75,850,300,42);
         canvas.place(conversationAvatar,473,101,94,94);
         canvas.place(conversationTitle,590,106,440,48);
         canvas.place(conversationSubtitle,592,152,430,32);
-        groupEntry.setHorizontalTextPosition(SwingConstants.LEFT);groupEntry.setToolTipText("打开群聊列表；圆点表示有群未读消息");
+        countLabel.setForeground(new Color(0xF1EAF1));canvas.place(countLabel,77,247,150,42);
+        groupEntry.setHorizontalTextPosition(SwingConstants.LEFT);groupEntry.setToolTipText("打开独立群聊窗口；圆点表示有群未读消息");
         groupEntry.addActionListener(e->{if(groupWindow!=null)groupWindow.showWorkspace();});
-        canvas.place(groupEntry,1070,121,170,54);
+        canvas.place(groupEntry,238,245,140,44);
         conversationTitle.setForeground(new Color(0x202E64));
-        JButton toolbox=ReferenceControls.button("toolbox","工具箱");
-        toolbox.setToolTipText("按账号发起私聊、历史记录与账号");
+        JButton toolbox=button("更多",false);
+        toolbox.setToolTipText("我的资料、使用帮助与退出登录");
         toolbox.addActionListener(e->{
             JPopupMenu menu=new JPopupMenu();
-            JMenuItem identity=new JMenuItem((demo?"演示模式 · ":"已登录 · ")+currentUser);identity.setEnabled(false);menu.add(identity);menu.addSeparator();
-            JMenuItem privateChat=new JMenuItem("按账号发起私聊");privateChat.addActionListener(a->promptPrivateChat());menu.add(privateChat);
-            JMenuItem h=new JMenuItem("查看更早记录（分页）");h.addActionListener(a->openHistory());menu.add(h);
-            menu.addSeparator();
+            JMenuItem identity=new JMenuItem("我的资料");identity.addActionListener(a->{if(directory!=null)directory.profile(this,currentUser);});menu.add(identity);menu.addSeparator();
             JMenuItem help=new JMenuItem("使用帮助");help.addActionListener(a->showHelp());menu.add(help);
             if(demo){JMenuItem d=new JMenuItem("模拟断线");d.addActionListener(a->{if(gateway instanceof MockChatGateway m)m.simulateDisconnect();});menu.add(d);}
             JMenuItem exit=new JMenuItem("退出登录");exit.addActionListener(a->signOut());menu.add(exit);
-            menu.show(toolbox,0,toolbox.getHeight()+6);
+            menu.show(toolbox,0,-menu.getPreferredSize().height-6);
         });
-        canvas.place(toolbox,1266,121,146,54);
+        canvas.place(toolbox,74,914,150,54);
+        historySearch.addActionListener(e->openHistory());canvas.place(historySearch,1266,121,146,54);
+        conversationAvatar.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));conversationTitle.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        MouseAdapter profile=new MouseAdapter(){public void mouseClicked(MouseEvent e){if(directory!=null&&selected!=null)directory.profile(ChatWindow.this,selected);}};
+        conversationAvatar.addMouseListener(profile);conversationTitle.addMouseListener(profile);conversationTitle.putClientProperty("html.disable",true);
         messageScroll.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
-        canvas.place(messageScroll,472,234,996,579);
+        JPanel historyBar=clear(new FlowLayout(FlowLayout.CENTER,12,0));historyBar.add(older);historyBar.add(latest);canvas.place(historyBar,472,225,996,42);
+        older.addActionListener(e->loadOlder());latest.addActionListener(e->returnLatest());latest.setVisible(false);older.setEnabled(false);
+        canvas.place(messageScroll,472,274,996,539);
         composer.setFont(new Font("SimSun",Font.PLAIN,26));composer.setLineWrap(true);composer.setWrapStyleWord(true);
         composer.setForeground(new Color(0x202E64));composer.setCaretColor(new Color(0x202E64));composer.setOpaque(false);
         composer.getAccessibleContext().setAccessibleName("消息输入框");composer.setToolTipText("Enter 发送 · Shift + Enter 换行");
@@ -175,6 +204,7 @@ public final class ChatWindow extends JFrame implements ClientEventListener {
         emoji.setToolTipText("选择表情");emoji.addActionListener(e->stickerComposer.showPicker(emoji));canvas.place(emoji,1168,866,51,53);
         JButton attach=ReferenceControls.button("attach","");attach.getAccessibleContext().setAccessibleName("发送文件");
         attach.setToolTipText("发送附件，对方可稍后下载");attach.addActionListener(e->{if(selected==null)tell("请先选择联系人",true);
+            else if(!demo&&directory!=null&&directory.person(selected).friendship()!=FriendState.FRIEND)directory.profile(this,selected);
             else AttachmentCards.chooseUpload(this,attachments,new AttachmentTarget(MessageType.PRIVATE_CHAT,selected,0));});canvas.place(attach,498,866,51,53);
         send.setForeground(new Color(0xFFF6EA));send.setHorizontalAlignment(SwingConstants.CENTER);
         send.setToolTipText("Enter 发送 · Shift + Enter 换行");canvas.place(send,1300,853,176,78);
@@ -202,8 +232,10 @@ public final class ChatWindow extends JFrame implements ClientEventListener {
             conversationTitle.setFont(new Font("SimSun",Font.BOLD,px(32)));
             conversationSubtitle.setFont(new Font("SimSun",Font.PLAIN,px(25)));
             conversationAvatar.setIcon(ReferenceSkin.avatar(portrait(selected),px(94),false));
-            toolbox.setFont(new Font("SimSun",Font.PLAIN,px(25)));toolbox.setIcon(ReferenceControls.icon("toolbox",px(42)));toolbox.setIconTextGap(px(9));
+            toolbox.setFont(new Font("SimSun",Font.PLAIN,px(25)));toolbox.setIcon(ReferenceControls.icon("more",px(30)));toolbox.setIconTextGap(px(9));
+            historySearch.setFont(new Font("SimSun",Font.PLAIN,px(24)));
             groupEntry.setFont(new Font("SimSun",Font.PLAIN,px(25)));updateGroupBadge();
+            countLabel.setFont(new Font("SimSun",Font.PLAIN,px(23)));
             send.setFont(new Font("SimSun",Font.PLAIN,px(29)));send.setIcon(ReferenceControls.icon("send",px(48)));send.setIconTextGap(px(16));
             emoji.setIcon(ReferenceControls.icon("smile",px(41)));attach.setIcon(ReferenceControls.icon("attach",px(41)));
             composer.setFont(new Font("SimSun",Font.PLAIN,px(26)));composer.setBorder(new EmptyBorder(px(10),0,0,0));
@@ -214,16 +246,11 @@ public final class ChatWindow extends JFrame implements ClientEventListener {
         });
         return canvas;
     }
-    private void promptPrivateChat(){
-        if(connectionState!=ClientConnectionState.AUTHENTICATED){tell("请先登录",true);return;}
-        Object input=JOptionPane.showInputDialog(this,"输入对方已注册的完整账号（在线或离线均可）",
-                "按账号发起私聊",JOptionPane.PLAIN_MESSAGE,null,null,search.getText().strip());
-        if(input!=null)openPrivateChat(input.toString());
-    }
     private void openPrivateChat(String username){
         if(connectionState!=ClientConnectionState.AUTHENTICATED){tell("请先登录",true);return;}
         try{
             String peer=PrivateChatTargets.normalize(username,currentUser);
+            if(!demo&&directory!=null&&directory.person(peer).friendship()!=FriendState.FRIEND){directory.profile(this,peer);return;}
             if(demo){PrivateChatTargets.open(peer,currentUser,online,knownContacts);showPrivateTarget(peer);}
             else requestContacts(peer,true);
         }catch(IllegalArgumentException invalid){tell(invalid.getMessage(),true);}
@@ -232,8 +259,18 @@ public final class ChatWindow extends JFrame implements ClientEventListener {
         search.setText("");filterUsers();userList.setSelectedValue(knownContacts.get(peer),true);select(peer);
         composer.requestFocusInWindow();tell("已打开与 "+name(peer)+" 的对话，离线时也可以留言",false);
     }
+    private void searchChanged(){
+        searchDelay.stop();searchNext=null;searchResults.clear();
+        for(var load:List.copyOf(contactLoads.values()))if(load.request().getAction()==ContactAction.SEARCH){gateway.cancelContacts(load.request().getMessageId());contactLoads.remove(load.request().getMessageId());}
+        filterUsers();moreSearch.setVisible(false);if(!search.getText().isBlank()&&!demo&&connectionState==ClientConnectionState.AUTHENTICATED)searchDelay.restart();
+    }
+    private void searchUsers(String after){
+        String term=search.getText().strip();if(demo||term.isEmpty()||connectionState!=ClientConnectionState.AUTHENTICATED)return;
+        for(var load:contactLoads.values())if(load.request().getAction()==ContactAction.SEARCH)return;
+        sendContactRequest(ContactRequestMessage.search(currentUser,term,after),false);
+    }
     private void requestContacts(String peer,boolean open){
-        for(var pending:contactLoads.values())if(!pending.request().isMarkRead()&&Objects.equals(peer,pending.request().getPeer())){
+        for(var pending:contactLoads.values())if(pending.request().getAction()==(peer==null?ContactAction.LIST:ContactAction.OPEN)&&Objects.equals(peer,pending.request().getPeer())){
             if(open)contactLoads.put(pending.request().getMessageId(),new ContactLoad(pending.request(),true));return;
         }
         if(contactLoads.size()>=8)return;
@@ -249,33 +286,76 @@ public final class ChatWindow extends JFrame implements ClientEventListener {
     public void onContactResult(ContactResultMessage result){
         var pending=contactLoads.remove(result.getRequestId());if(pending==null)return;
         if(!result.isSuccess()){tell(result.getMessage(),true);return;}
+        if(pending.request().getAction()==ContactAction.SEARCH){
+            if(!pending.request().getQuery().equals(search.getText().strip()))return;
+            if(directory!=null)directory.accept(result.getContacts(),true);result.getContacts().forEach(user->searchResults.put(user.username(),user));
+            searchNext=result.getNextPeer();moreSearch.setVisible(searchNext!=null);filterUsers();return;
+        }
         for(var contact:result.getContacts()){knownContacts.put(contact.username(),contact);profilesLoaded.add(contact.username());}
+        if(directory!=null)directory.accept(result.getContacts(),true);
         conversationRead.apply(result);
         RecentPrivateMessages.merge(currentUser,history,restoredMessages,result.getMessages());
         if(result.getPeer()!=null)historyLoaded.add(result.getPeer());
         filterUsers();refreshHeading();
         if(pending.open())showPrivateTarget(result.getPeer());
-        else if(selected!=null)renderMessages();
+        else if(selected!=null)renderMessages(!browse.browsing());
         if(result.getPeer()!=null&&Objects.equals(selected,result.getPeer())&&isActive())markSelectedRead();
         if(result.getNextPeer()!=null){
             sendContactRequest(new ContactRequestMessage(currentUser,null,result.getNextPeer(),false,0),false);
         }
     }
     private void markSelectedRead(){
-        if(demo||selected==null||!isActive()||!historyLoaded.contains(selected)||!conversationRead.unread(selected)
+        if(demo||selected==null||browse.browsing()||!isActive()||!historyLoaded.contains(selected)||!conversationRead.unread(selected)
                 ||connectionState!=ClientConnectionState.AUTHENTICATED||contactLoads.size()>=8)return;
         for(var load:contactLoads.values())if(load.request().isMarkRead()&&selected.equals(load.request().getPeer()))return;
         sendContactRequest(new ContactRequestMessage(currentUser,selected,null,true,conversationRead.through(selected)),false);
     }
     private void openHistory(){
         if(connectionState!=ClientConnectionState.AUTHENTICATED){tell("请先重新登录",true);return;}
-        String peer=JOptionPane.showInputDialog(this,"联系人账号（也可查询离线联系人）",selected==null?"":selected);
-        if(peer==null||peer.isBlank())return;
-        if(historyWindow!=null)historyWindow.dispose();
-        historyWindow=new HistoryWindow(this,gateway,currentUser,MessageType.PRIVATE_CHAT,peer.strip(),0,demo,attachments);historyWindow.showHistory();
+        if(selected==null){tell("请先选择联系人",true);return;}String peer=selected;
+        if(historyQuery!=null)historyQuery.dispose();
+        historyQuery=new HistorySearchWindow(this,gateway,currentUser,MessageType.PRIVATE_CHAT,peer,0,directory,entry->jumpTo(peer,entry));historyQuery.open();
     }
+    private List<HistoryEntry> privateEntries(){var records=history.get(selected);return records==null?List.of():records.values().stream().map(m->new HistoryEntry(m.getMessageId(),MessageType.PRIVATE_CHAT,m.getSender(),m.getReceiver(),0,m.getContent(),m.getTimestamp())).sorted(ConversationBrowse.order()).toList();}
+    private void loadOlder(){
+        if(selected==null||pageHistory!=null||connectionState!=ClientConnectionState.AUTHENTICATED)return;
+        browse.seed(privateEntries());if(!browse.hasMore())return;
+        pageHistory=new HistoryRequestMessage(currentUser,MessageType.PRIVATE_CHAT,selected,0,30,browse.cursor());updateHistoryBar();
+        try{gateway.requestHistory(pageHistory);}catch(RuntimeException failure){pageHistory=null;updateHistoryBar();tell("更早消息暂未加载，请重试",true);}
+    }
+    private void returnLatest(){if(pageHistory!=null)gateway.cancelHistory(pageHistory.getMessageId());pageHistory=null;browse.latest();updateHistoryBar();renderMessages();if(selected!=null&&!demo)requestContacts(selected,false);}
+    private void jumpTo(String peer,HistoryEntry entry){
+        if(!Objects.equals(peer,selected)){knownContacts.putIfAbsent(peer,directory.person(peer));select(peer);filterUsers();}
+        if(pageHistory!=null)gateway.cancelHistory(pageHistory.getMessageId());browse.latest();browse.seed(List.of());
+        pageHistory=new HistoryRequestMessage(currentUser,MessageType.PRIVATE_CHAT,peer,0,30,null,HistoryFilter.all(),entry.messageId());updateHistoryBar();
+        try{gateway.requestHistory(pageHistory);}catch(RuntimeException failure){pageHistory=null;updateHistoryBar();tell("消息定位暂未完成，请重试",true);}toFront();
+    }
+    public void onHistoryResult(HistoryResultMessage result){
+        if(pageHistory==null||!pageHistory.getMessageId().equals(result.getRequestId()))return;var request=pageHistory;pageHistory=null;
+        if(!result.isSuccess()){tell(result.getMessage(),true);updateHistoryBar();return;}
+        if(request.getAnchorMessageId()!=null){browse.anchor(result,request.getAnchorMessageId());positionJump=true;}else browse.page(result);
+        renderMessages(false);updateHistoryBar();
+    }
+    private void updateHistoryBar(){older.setEnabled(selected!=null&&connectionState==ClientConnectionState.AUTHENTICATED&&pageHistory==null&&(!browse.browsing()||browse.hasMore()));
+        older.setText(pageHistory!=null?"加载中…":browse.browsing()&&!browse.hasMore()?"已到最早记录":"加载更早消息");latest.setVisible(browse.browsing());latest.setText(selected!=null&&conversationRead.unread(selected)?"返回最新（有未读）":"返回最新");historySearch.setEnabled(selected!=null&&connectionState==ClientConnectionState.AUTHENTICATED);}
+    private void peopleChanged(){filterUsers();refreshHeading();renderMessages(false);refreshDiscovery();if(historyQuery!=null)historyQuery.peopleChanged();if(friendships!=null)friendships.peopleChanged();}
+    private void showOnlineUsers(){
+        if(discoveryWindow==null||!discoveryWindow.isDisplayable()){
+            discoveryWindow=new JDialog(this,"发现在线用户",false);discoveryWindow.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);discoveryWindow.setSize(440,520);discoveryWindow.setLocationRelativeTo(this);
+            var list=new JList<UserSummary>(discoveryModel);list.setBackground(SURFACE);list.setFixedCellHeight(70);
+            list.setCellRenderer((items,user,index,selected,focus)->{
+                var row=card(new BorderLayout(12,0),selected?PALE:SURFACE);row.setBorder(new EmptyBorder(10,12,10,12));row.add(new JLabel(directory.avatar(user.username(),48,false)),BorderLayout.WEST);
+                var texts=clearColumn();var name=label(directory.name(user.username()),16,TEXT);name.putClientProperty("html.disable",true);texts.add(name);texts.add(label(directory.person(user.username()).friendship()==FriendState.FRIEND?"在线好友":"在线用户 · 可查看资料申请好友",11,MUTED));row.add(texts);return row;
+            });
+            list.addMouseListener(new MouseAdapter(){public void mouseClicked(MouseEvent e){int i=list.locationToIndex(e.getPoint());if(e.getClickCount()==1&&i>=0&&list.getCellBounds(i,i).contains(e.getPoint()))directory.profile(list,discoveryModel.get(i).username());}});
+            list.getInputMap().put(KeyStroke.getKeyStroke(KeyEvent.VK_ENTER,0),"profile");list.getActionMap().put("profile",new AbstractAction(){public void actionPerformed(ActionEvent e){var user=list.getSelectedValue();if(user!=null)directory.profile(list,user.username());}});
+            var body=PostalArt.sheet(new BorderLayout(10,12),false);body.setBorder(new EmptyBorder(18,20,18,20));body.add(label("当前在线伙伴",21,TEXT),BorderLayout.NORTH);body.add(scroll(list));body.add(label("列表自动更新；陌生人不会自动成为联系人",11,MUTED),BorderLayout.SOUTH);discoveryWindow.setContentPane(body);
+        }
+        refreshDiscovery();discoveryWindow.setVisible(true);discoveryWindow.toFront();
+    }
+    private void refreshDiscovery(){discoveryModel.clear();online.stream().filter(user->!user.username().equals(currentUser)).forEach(discoveryModel::addElement);discoverPeople.setText("发现在线用户（"+discoveryModel.size()+"）");}
     private void showHelp(){
-        JOptionPane.showMessageDialog(this,"演示空间用于体验界面，不连接真实服务器。\n真实连接请与伙伴使用同一整合版本。\n\n消息：选择联系人，或用工具箱按账号发起私聊；草稿会随会话保留。\n离线留言：输入对方已注册的完整账号，无需等对方先上线。\n搜索：筛选已有联系人；输入完整账号后按 Enter 也可打开对话。\n群聊：点击独立群聊入口，可创建、加入、查看成员和退出。\n历史：查看服务器保存的消息，继续加载更早记录。\n附件：点击聊天旁的回形针上传；服务器保存后，对方可稍后点击卡片下载。\n\nEnter 发送 · Shift + Enter 换行\n已提交不表示已读；退出登录后本地会话记录会清空。","使用见信",JOptionPane.INFORMATION_MESSAGE);
+        JOptionPane.showMessageDialog(this,"演示空间用于体验界面，不连接真实服务器。\n真实连接请与伙伴使用同一整合版本。\n\n消息：左侧搜索账号、昵称或备注；先申请好友，对方同意后私聊。\n离线留言：成为好友后，即使对方离线也可以发送消息。\n搜索：选择结果查看资料、申请好友或开始聊天。\n群聊：点击独立群聊入口，可创建、加入、查看成员和退出。\n记录：在聊天顶部加载更早消息；查找记录可按日期、文字、文件和表情筛选并定位。\n附件：点击聊天旁的回形针上传；服务器保存后，对方可稍后点击卡片下载。\n\nEnter 发送 · Shift + Enter 换行\n已提交不表示已读；退出登录后本地会话记录会清空。","使用见信",JOptionPane.INFORMATION_MESSAGE);
     }
     private void chooseGateway() {
         releaseGateway(); demo=mode.getSelectedIndex()==0; gateway=demo?new MockChatGateway(true):new ChatClient(); gateway.addListener(this);
@@ -288,6 +368,12 @@ public final class ChatWindow extends JFrame implements ClientEventListener {
         if (!demo) {account.setText("");password.setText("");} else {account.setText("visitor");password.setText("demo");}
     }
     private void releaseGateway() {
+        if(discoveryWindow!=null){discoveryWindow.dispose();discoveryWindow=null;}discoveryModel.clear();
+        searchDelay.stop();searchResults.clear();searchNext=null;browse.latest();
+        if(pageHistory!=null&&gateway!=null)gateway.cancelHistory(pageHistory.getMessageId());pageHistory=null;
+        if(historyQuery!=null){historyQuery.dispose();historyQuery=null;}
+        if(friendships!=null){friendships.close();friendships=null;}
+        if(directory!=null){directory.close();directory=null;}
         if(attachments!=null){attachments.close();attachments=null;}
         if(deliveryReceiver!=null){deliveryReceiver.close();deliveryReceiver=null;}
         deliveryInbox.clear();deliveryReceipts.clear();serverSaved.clear();knownContacts.clear();conversationRead.clear();groupUnread=false;updateGroupBadge();
@@ -319,9 +405,10 @@ public final class ChatWindow extends JFrame implements ClientEventListener {
     private void finishAuth(){authBusy=false;afterConnect=null;login.setEnabled(true);register.setEnabled(true);mode.setEnabled(true);}
     private void signOut(){releaseGateway();history.clear();drafts.clear();unread.clear();online=List.of();people.clear();selected=null;currentUser=null;stickerComposer.clearSticker();composer.setText("");chooseGateway();cards.show(root,"login");}
     private void send(){
+        if(selected!=null&&!demo&&directory!=null&&directory.person(selected).friendship()!=FriendState.FRIEND){directory.profile(this,selected);tell("请先添加好友，对方同意后再私聊",true);return;}
         if(sendBusy||selected==null||connectionState!=ClientConnectionState.AUTHENTICATED){tell("请先登录，并选择联系人或按账号发起私聊",true);return;}
         String text=stickerComposer.content();if(text.isBlank()||text.length()>4000){tell("消息需为 1–4000 个字符",true);return;}
-        sendBusy=true;send.setEnabled(false);gateway.sendPrivate(selected,text);
+        if(browse.browsing())returnLatest();sendBusy=true;send.setEnabled(false);gateway.sendPrivate(selected,text);
     }
     private void tell(String text,boolean problem){
         boolean routine=text.startsWith("演示模式 ·")||text.startsWith("已登录。");
@@ -335,7 +422,7 @@ public final class ChatWindow extends JFrame implements ClientEventListener {
         if(next==ClientConnectionState.DISCONNECTED){finishAuth();sendBusy=false;send.setEnabled(false);}
     }
     public void onRegisterResult(ResultMessage result){finishAuth();loginNotice.setText(result.isSuccess()?"注册成功，请点击登录进入空间":result.getMessage());}
-    public void onLoginResult(ResultMessage result){finishAuth();if(!result.isSuccess()){loginNotice.setText(result.getMessage());return;}password.setText("");profileName.setText(currentUser);profileName.setToolTipText(currentUser);if(!demo)attachments=new com.team.chat.client.file.ClientAttachments(gateway,currentUser,this::attachmentUpdated);groupWindow=new GroupChatWindow(this,gateway,currentUser,demo,attachments);fileWindow=new FileTransferWindow(this,gateway,demo);cards.show(root,"main");tell(demo?"演示模式 · 消息不会保存到服务器":"已登录。发送成功仅代表请求已提交，送达状态等待服务端确认。",false);
+    public void onLoginResult(ResultMessage result){finishAuth();if(!result.isSuccess()){loginNotice.setText(result.getMessage());return;}password.setText("");profileName.setText(currentUser);profileName.setToolTipText(currentUser);if(!demo)attachments=new com.team.chat.client.file.ClientAttachments(gateway,currentUser,this::attachmentUpdated);directory=new PeopleDirectory(gateway,currentUser,demo);directory.onChange(this::peopleChanged);groupWindow=new GroupChatWindow(this,gateway,currentUser,demo,attachments,directory);friendships=new FriendController(gateway,currentUser,directory,demo,n->{newFriends.setText(n==0?"新的朋友":"新的朋友（"+n+"）");newFriends.setIcon(n>0?new UnreadDot(px(14)):null);},()->requestContacts(null,false));directory.friendActions(peer->{if(groupWindow!=null)groupWindow.setVisible(false);openPrivateChat(peer);toFront();},friendships::send,()->friendships.open(this));fileWindow=new FileTransferWindow(this,gateway,demo);cards.show(root,"main");tell(demo?"演示模式 · 消息不会保存到服务器":"已登录。发送成功仅代表请求已提交，送达状态等待服务端确认。",false);
         groupWindow.setUnreadListener(value->{groupUnread=value;updateGroupBadge();});
         if(!demo)requestContacts(null,false);
         if(!demo)deliveryReceiver=new DeliveryReceiver(gateway,currentUser,this::acceptDelivery,groupWindow::applyDeliveryGroups,text->tell(text,false));
@@ -354,38 +441,46 @@ public final class ChatWindow extends JFrame implements ClientEventListener {
         return accepted;
     }
     private void updateGroupBadge(){groupEntry.setIcon(groupUnread?new UnreadDot(px(16)):null);groupEntry.getAccessibleContext().setAccessibleName(groupUnread?"群聊，有未读消息":"群聊");}
-    public void onOnlineUsersChanged(List<UserSummary> users){online=List.copyOf(users);users.forEach(user->profilesLoaded.add(user.username()));filterUsers();if(demo&&selected==null&&!people.isEmpty())userList.setSelectedIndex(0);refreshHeading();}
+    public void onOnlineUsersChanged(List<UserSummary> users){online=List.copyOf(users);users.forEach(user->profilesLoaded.add(user.username()));if(demo)users.forEach(user->knownContacts.put(user.username(),user));filterUsers();refreshDiscovery();if(demo&&selected==null&&!people.isEmpty())userList.setSelectedIndex(0);refreshHeading();}
     private void filterUsers(){
-        String term=search.getText().strip().toLowerCase(Locale.ROOT);String keep=selected;people.clear();
-        for(var u:online)knownContacts.put(u.username(),u);
+        String term=search.getText().strip().toLowerCase(Locale.ROOT);String keep=selected;rebuildingPeople=true;people.clear();
         for(String peer:history.keySet())knownContacts.putIfAbsent(peer,new UserSummary(peer,peer,"OFFLINE"));
-        for(var u:knownContacts.values())if(!u.username().equals(currentUser)&&(u.nickname()+u.username()).toLowerCase(Locale.ROOT).contains(term))people.addElement(u);
-        countLabel.setText("在线伙伴  "+online.stream().filter(u->!u.username().equals(currentUser)).count());
+        var shown=new HashSet<String>();
+        for(var original:knownContacts.values()){
+            var u=directory!=null&&directory.known(original.username())?directory.person(original.username()):original;
+            if(!u.username().equals(currentUser)&&(demo||u.friendship()==FriendState.FRIEND)&&(u.displayName()+u.nickname()+u.username()).toLowerCase(Locale.ROOT).contains(term)){people.addElement(u);shown.add(u.username());}
+        }
+        if(!term.isEmpty())for(var original:searchResults.values())if(shown.add(original.username()))people.addElement(directory==null?original:directory.person(original.username()));
+        countLabel.setText((term.isEmpty()?"我的好友  ":"搜索结果  ")+people.size());
         for(int i=0;i<people.size();i++)if(people.get(i).username().equals(keep)){userList.setSelectedIndex(i);break;}
+        rebuildingPeople=false;
     }
-    private void select(String user){if(java.util.Objects.equals(selected,user))return;stickerComposer.clearSticker();if(selected!=null)drafts.put(selected,composer.getText());selected=user;unread.remove(user);composer.setText(drafts.getOrDefault(user,""));refreshHeading();renderMessages();userList.repaint();if(user!=null&&!demo)requestContacts(user,false);}
-    private String name(String user){var known=knownContacts.get(user);return known==null?user:known.nickname();}
+    private void select(String user){if(java.util.Objects.equals(selected,user))return;
+        if(pageHistory!=null)gateway.cancelHistory(pageHistory.getMessageId());pageHistory=null;browse.latest();
+        stickerComposer.clearSticker();if(selected!=null)drafts.put(selected,composer.getText());selected=user;unread.remove(user);composer.setText(drafts.getOrDefault(user,""));refreshHeading();renderMessages();userList.repaint();if(user!=null&&!demo)requestContacts(user,false);}
+    private String name(String user){if(directory!=null&&directory.known(user))return directory.name(user);var known=knownContacts.get(user);return known==null?user:known.displayName();}
     private void refreshHeading(){
         boolean available=selected!=null&&online.stream().anyMatch(u->u.username().equals(selected));
-        send.setEnabled(selected!=null&&!sendBusy&&connectionState==ClientConnectionState.AUTHENTICATED);
+        send.setEnabled(selected!=null&&!sendBusy&&connectionState==ClientConnectionState.AUTHENTICATED&&(demo||directory!=null&&directory.person(selected).friendship()==FriendState.FRIEND));
         conversationAvatar.setIcon(ReferenceSkin.avatar(portrait(selected),px(94),false));
         conversationTitle.setText(selected==null?"选择一位伙伴":name(selected));
-        conversationTitle.setToolTipText(selected==null?"":selected+" · 私人对话");
+        conversationTitle.setToolTipText(selected==null?"":"点击查看个人资料与备注");
         boolean connected=available&&connectionState==ClientConnectionState.AUTHENTICATED;
-        conversationSubtitle.setText(selected==null?"来信，见字如面":(connected?"● 在线":"● 离线")+" · "+selected);
+        conversationSubtitle.setText(selected==null?"来信，见字如面":(connected?"● 在线":"● 离线")+(demo||directory!=null&&directory.person(selected).friendship()==FriendState.FRIEND?" · 私人对话":" · 需先添加好友，点击头像查看资料"));
         conversationSubtitle.setForeground(connected?new Color(0x819478):MUTED);
+        updateHistoryBar();
     }
     public void onPrivateMessageSent(PrivateMessage message){sendBusy=false;if(message.getReceiver().equals(selected)){stickerComposer.acknowledge(message.getContent());drafts.put(selected,composer.getText());}saveMessage(message);refreshHeading();}
     public void onPrivateMessage(PrivateMessage message){if(message.getSender().equals(currentUser)){serverSaved.add(message.getMessageId());if(attachments!=null)AttachmentReference.parse(message.getContent()).ifPresent(attachments::confirmed);}restoredMessages.remove(message.getMessageId());saveMessage(message);}
     public void onDeliveryPush(DeliveryPushMessage message){observeDeliveryProtocol(message);}
     public void onDeliverySyncResult(DeliverySyncResultMessage message){observeDeliveryProtocol(message);}
     public void onDeliveryAckResult(DeliveryAckResultMessage message){observeDeliveryProtocol(message);}
-    private void observeDeliveryProtocol(ChatMessage message){if(deliveryReceipts.observe(message))renderMessages();}
+    private void observeDeliveryProtocol(ChatMessage message){if(deliveryReceipts.observe(message))renderMessages(!browse.browsing());}
     private String deliveryLabel(PrivateMessage message) {
         var reference=AttachmentReference.parse(message.getContent());
         if(reference.isPresent()&&attachments!=null){var update=attachments.state(reference.get().id());
             if(update!=null&&update.upload()&&update.phase()!=com.team.chat.client.file.AttachmentUpdate.Phase.SAVED)return update.phase().label();}
-        if(restoredMessages.contains(message.getMessageId()))return "历史记录 · 不代表已读";
+        if(browse.browsing()||restoredMessages.contains(message.getMessageId()))return "历史记录 · 不代表已读";
         return deliveryReceipts.label(message,serverSaved.contains(message.getMessageId()),demo);
     }
     private void saveMessage(PrivateMessage message){
@@ -399,26 +494,28 @@ public final class ChatWindow extends JFrame implements ClientEventListener {
         if(conversation.size()>500)conversation.remove(conversation.keySet().iterator().next());
         boolean sample=gateway instanceof MockChatGateway mock&&mock.isSampleMessage(message.getMessageId());
         if(demo&&!outgoing&&(fresh||delivery)&&!peer.equals(selected)&&!sample)unread.merge(peer,1,Integer::sum);
-        if(peer.equals(selected))renderMessages();filterUsers();userList.repaint();
+        if(peer.equals(selected))renderMessages(!browse.browsing());filterUsers();userList.repaint();updateHistoryBar();
         if(!demo&&!profilesLoaded.contains(peer))requestContacts(peer,false);
         if(demo&&selected==null&&!outgoing){userList.setSelectedValue(knownContacts.get(peer),true);select(peer);}
     }
 
     private void renderMessages(){renderMessages(true);}
     private void renderMessages(boolean scrollToEnd){
+        var anchor=scrollToEnd?null:ScrollAnchors.capture(messages,messageScroll);String jump=positionJump?browse.highlight():null;positionJump=false;
         int previousScroll=messageScroll.getVerticalScrollBar().getValue();
         messages.removeAll();
         var conversation=history.get(selected);
-        if(conversation==null||conversation.isEmpty()){
+        List<PrivateMessage> display=browse.browsing()?browse.entries().stream().map(e->new PrivateMessage(e.messageId(),e.sender(),e.receiver(),e.content(),e.timestamp(),ProtocolConstants.PROTOCOL_VERSION,"PENDING")).toList():conversation==null?List.of():List.copyOf(conversation.values());
+        if(display.isEmpty()){
             JPanel empty=clearColumn();empty.setBorder(new EmptyBorder(px(45),px(72),px(25),px(20)));
             JLabel art=new JLabel(ReferenceSkin.greeting(px(185)));art.setAlignmentX(0);empty.add(art);gap(empty,px(15));
-            JLabel welcome=label(selected==null?"选择联系人，开启一封新信":"和 "+name(selected)+" 打个招呼吧",22,TEXT);
+            JLabel welcome=label(pageHistory!=null?"正在加载聊天记录…":selected==null?"选择联系人，开启一封新信":"和 "+name(selected)+" 打个招呼吧",22,TEXT);
             welcome.setFont(new Font("SimSun",Font.PLAIN,px(28)));empty.add(welcome);gap(empty,px(20));
             if(selected!=null){JButton hello=button("让小狐狸替你打个招呼",false);hello.addActionListener(e->stickerComposer.select(com.team.chat.client.sticker.StickerCatalog.GREETING));empty.add(hello);}
             empty.setAlignmentX(0);messages.add(empty);
         }else{
             String previousSender=null,previousDay=null;
-            for(var m:conversation.values().stream().sorted(java.util.Comparator.comparingLong(PrivateMessage::getTimestamp).thenComparing(PrivateMessage::getMessageId)).toList()){
+            for(var m:display.stream().sorted(java.util.Comparator.comparingLong(PrivateMessage::getTimestamp).thenComparing(PrivateMessage::getMessageId)).toList()){
                 boolean own=m.getSender().equals(currentUser);
                 String day=MessageDates.day(m.getTimestamp());
                 if(!day.equals(previousDay)){
@@ -429,6 +526,8 @@ public final class ChatWindow extends JFrame implements ClientEventListener {
                 boolean continuation=sticker&&m.getSender().equals(previousSender);
                 JPanel row=clear(new BorderLayout());row.setAlignmentX(0);
                 row.setBorder(new EmptyBorder(0,0,sticker?0:px(16),0));
+                row.putClientProperty("messageId",m.getMessageId());
+                if(m.getMessageId().equals(browse.highlight()))row.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createLineBorder(new Color(0xAE92BA),2),new EmptyBorder(6,6,6,6)));
                 int available=Math.max(px(160),Math.min(px(670),messageScroll.getViewport().getWidth()-px(190)));
                 JComponent bubble=AttachmentCards.view(m.getContent(),own,available,workspaceScale,attachments,new AttachmentTarget(MessageType.PRIVATE_CHAT,selected,0));
                 bubble.setToolTipText(MessageDates.full(m.getTimestamp())+" · "+(own?deliveryLabel(m):name(m.getSender())));
@@ -447,7 +546,7 @@ public final class ChatWindow extends JFrame implements ClientEventListener {
                 if(continuation){avatar=new JPanel();avatar.setOpaque(false);avatar.setPreferredSize(new Dimension(px(82),1));}
                 else{
                     JLabel portrait=new JLabel(ReferenceSkin.avatar(portrait(m.getSender()),px(82),own));portrait.setVerticalAlignment(SwingConstants.TOP);
-                    portrait.setToolTipText(name(m.getSender()));avatar=portrait;
+                    portrait.setToolTipText(name(m.getSender()));if(directory!=null)directory.link(portrait,m.getSender());avatar=portrait;
                 }
                 cluster.add(avatar,own?BorderLayout.EAST:BorderLayout.WEST);cluster.add(body);
                 row.add(cluster,own?BorderLayout.EAST:BorderLayout.WEST);
@@ -456,7 +555,7 @@ public final class ChatWindow extends JFrame implements ClientEventListener {
             }
         }
         messages.add(Box.createVerticalGlue());messages.revalidate();messages.repaint();
-        SwingUtilities.invokeLater(()->messageScroll.getVerticalScrollBar().setValue(scrollToEnd?messageScroll.getVerticalScrollBar().getMaximum():previousScroll));
+        SwingUtilities.invokeLater(()->{if(jump!=null)ScrollAnchors.jump(messages,messageScroll,jump);else if(scrollToEnd)messageScroll.getVerticalScrollBar().setValue(messageScroll.getVerticalScrollBar().getMaximum());else if(!ScrollAnchors.restore(messages,messageScroll,anchor))messageScroll.getVerticalScrollBar().setValue(previousScroll);});
     }
     public void onGroupMessage(GroupMessage message){
         if(groupWindow==null)return;
@@ -491,7 +590,7 @@ public final class ChatWindow extends JFrame implements ClientEventListener {
             };row.setOpaque(false);row.setBorder(new EmptyBorder(px(10),px(12),px(5),px(15)));
             row.add(new JLabel(ReferenceSkin.avatar(portrait(u.username()),px(94),false)),BorderLayout.WEST);
             JPanel text=clearColumn();JPanel first=clear(new BorderLayout());first.setAlignmentX(0);
-            JLabel nick=label(u.nickname(),18,new Color(0xFBF5F0));nick.setFont(new Font("SimSun",Font.BOLD,px(31)));first.add(nick);
+            JLabel nick=label(name(u.username()),18,new Color(0xFBF5F0));nick.putClientProperty("html.disable",true);nick.setFont(new Font("SimSun",Font.BOLD,px(31)));first.add(nick);
             var records=history.get(u.username());PrivateMessage last=records==null?null:records.values().stream().max(java.util.Comparator.comparingLong(PrivateMessage::getTimestamp).thenComparing(PrivateMessage::getMessageId)).orElse(null);
             String stamp="";
             if(last!=null){
@@ -509,13 +608,16 @@ public final class ChatWindow extends JFrame implements ClientEventListener {
             boolean isOnline=online.stream().anyMatch(person->person.username().equals(u.username()));
             String summary=preview==null?(!isOnline?"离线 · 可留言":("BUSY".equals(u.status())?"忙碌 · 稍后回复":"在线 · "+u.username())):
                     AttachmentReference.parse(preview.getContent()).map(ref->"[附件] "+ref.name()).orElse(com.team.chat.client.sticker.StickerCatalog.summary(preview.getContent())).replace('\n',' ');
-            if(summary.length()>12)summary=summary.substring(0,12)+"…";
+            boolean searching=!search.getText().isBlank();
+            if(searching)summary=(u.friendship()==FriendState.FRIEND?"好友 · ":"用户 · ")+u.username();
+            if(!searching&&summary.length()>12)summary=summary.substring(0,12)+"…";
+            row.setToolTipText("昵称："+u.nickname()+" · 账号："+u.username());
             JLabel snippet=label(summary,12,new Color(0xD8D0E2));snippet.setFont(new Font("SimSun",Font.PLAIN,px(22)));
             snippet.setMaximumSize(new Dimension(Integer.MAX_VALUE,px(31)));text.add(snippet);
             row.add(text);int n=unread.getOrDefault(u.username(),0);
             boolean hasUnread=n>0||conversationRead.unread(u.username());
             if(hasUnread){time.setIcon(new UnreadDot(px(14)));time.setIconTextGap(px(8));time.setToolTipText("有未读消息，打开会话后清除");row.setToolTipText("有未读消息，打开会话后清除");}
-            row.getAccessibleContext().setAccessibleName(u.nickname()+"，"+summary+(hasUnread?"，有未读消息":""));
+            row.getAccessibleContext().setAccessibleName(name(u.username())+"，"+summary+(hasUnread?"，有未读消息":""));
             return row;
         }
     }

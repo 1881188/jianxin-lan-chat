@@ -8,6 +8,7 @@ import java.util.*;
 final class IncomingMessages {
     private static final Set<Class<?>> ALLOWED = Set.of(ChatMessage.class, GroupResultMessage.class, GroupSummary.class, GroupAction.class, ResultMessage.class,
             ContactResultMessage.class,AttachmentResultMessage.class,AttachmentReference.class,AttachmentAction.class,
+            FriendResultMessage.class,FriendInvitation.class,FriendAction.class,FriendState.class,
             DeliveryItem.class, DeliveryPushMessage.class, DeliverySyncResultMessage.class, DeliveryAckResultMessage.class, long[].class,
             OnlineUsersMessage.class, PrivateMessage.class, GroupMessage.class, FileMessage.class,
             FileStatusMessage.class, FileTransferStatus.class,
@@ -28,6 +29,7 @@ final class IncomingMessages {
             if (m.getProtocolVersion() != ProtocolConstants.PROTOCOL_VERSION) throw new IllegalArgumentException();
             boolean valid = switch (m.getType()) {
                 case ATTACHMENT_RESULT -> {if(!(m instanceof AttachmentResultMessage a))yield false;a.validateFields();yield true;}
+                case FRIEND_RESULT -> {if(!(m instanceof FriendResultMessage f))yield false;f.validateFields();yield true;}
                 case CONTACT_RESULT -> { if(!(m instanceof ContactResultMessage c)) yield false;c.validateFields();yield true; }
                 case DELIVERY_PUSH -> {
                     if (!(m instanceof DeliveryPushMessage d)) yield false;

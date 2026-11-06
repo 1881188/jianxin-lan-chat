@@ -32,6 +32,7 @@ public final class FileTransferCoordinator implements AutoCloseable {
     }
     private final SessionManager sessions;
     private final FileTransferStore store;
+    private final com.team.chat.server.handler.QueuedChatHandler.PrivatePermission privatePermission;
     private final FileTransferRegistry registry;
     private final ConcurrentHashMap<String, Transfer> transfers = new ConcurrentHashMap<>();
     private final Object admission = new Object();
@@ -43,9 +44,14 @@ public final class FileTransferCoordinator implements AutoCloseable {
     public FileTransferCoordinator(SessionManager sessions, FileTransferStore store) {
         this(sessions, store, () -> System.nanoTime() / 1_000_000, 5_000);
     }
+    public FileTransferCoordinator(SessionManager sessions,FileTransferStore store,com.team.chat.server.handler.QueuedChatHandler.PrivatePermission privatePermission){this(sessions,store,()->System.nanoTime()/1_000_000,5000,privatePermission);}
     public FileTransferCoordinator(SessionManager sessions, FileTransferStore store,
                                    LongSupplier clock, long writeTimeoutMillis) {
+        this(sessions,store,clock,writeTimeoutMillis,(actor,peer)->{});
+    }
+    private FileTransferCoordinator(SessionManager sessions,FileTransferStore store,LongSupplier clock,long writeTimeoutMillis,com.team.chat.server.handler.QueuedChatHandler.PrivatePermission privatePermission){
         this.sessions = Objects.requireNonNull(sessions); this.store = Objects.requireNonNull(store);
+        this.privatePermission=Objects.requireNonNull(privatePermission);
         registry = new FileTransferRegistry(clock);
         if (writeTimeoutMillis <= 0) throw new IllegalArgumentException("Invalid write timeout");
         this.writeTimeoutMillis = writeTimeoutMillis;
@@ -99,6 +105,7 @@ public final class FileTransferCoordinator implements AutoCloseable {
         Transfer transfer;
         try {
             FileTransferPolicy.validate(trusted);
+            privatePermission.check(session.username().orElseThrow(),trusted.getReceiver());
             ClientSession receiver = sessions.find(trusted.getReceiver()).orElse(null);
             if (receiver == null) { requestFailure(session, trusted, ErrorCode.USER_OFFLINE); return; }
             synchronized (admission) {
@@ -108,7 +115,8 @@ public final class FileTransferCoordinator implements AutoCloseable {
                 transfer.lock.lock();
                 transfers.put(trusted.getTransferId(), transfer);
             }
-        } catch (RuntimeException invalid) { error(session, ErrorCode.INVALID_REQUEST); return; }
+        }catch(com.team.chat.common.exception.DatabaseOperationException failure){requestFailure(session,trusted,ErrorCode.DATABASE_ERROR);return;}
+        catch(RuntimeException invalid){requestFailure(session,trusted,invalid instanceof com.team.chat.common.exception.FriendRequiredException?ErrorCode.FRIEND_REQUIRED:ErrorCode.INVALID_REQUEST);return;}
         try {
             try { store.create(trusted); transfer.created = true; }
             catch (Exception e) { throw new StorageFailure(e); }

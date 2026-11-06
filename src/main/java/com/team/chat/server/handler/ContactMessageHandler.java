@@ -18,10 +18,16 @@ public final class ContactMessageHandler implements MessageHandler<ContactReques
         if(actor==null||sessions.find(actor).orElse(null)!=session){error(session,request,ErrorCode.NOT_AUTHENTICATED,"请先登录");return;}
         ContactResultMessage response;
         try{
-            request.validateFields();var snapshot=request.isMarkRead()?directory.markRead(actor,request.getPeer(),request.getReadThroughSequence()):
-                    request.getPeer()==null?directory.list(actor,request.getAfterPeer()):directory.find(actor,request.getPeer());
+            request.validateFields();var snapshot=switch(request.getAction()){
+                case LIST -> directory.list(actor,request.getAfterPeer());
+                case OPEN -> directory.find(actor,request.getPeer());
+                case MARK_READ -> directory.markRead(actor,request.getPeer(),request.getReadThroughSequence());
+                case PROFILE -> directory.profile(actor,request.getPeer());
+                case SEARCH -> directory.search(actor,request.getQuery(),request.getAfterPeer());
+                case SET_REMARK -> directory.remark(actor,request.getPeer(),request.getRemark());
+            };
             for(var entry:snapshot.messages())if(!actor.equals(entry.sender())&&!actor.equals(entry.receiver()))throw new IllegalStateException("Foreign conversation");
-            var profiles=snapshot.contacts().stream().map(user->new UserSummary(user.username(),user.nickname(),sessions.find(user.username()).isPresent()?"ONLINE":"OFFLINE")).toList();
+            var profiles=snapshot.contacts().stream().map(user->new UserSummary(user.username(),user.nickname(),sessions.find(user.username()).isPresent()?"ONLINE":"OFFLINE",user.remark(),user.friendship())).toList();
             response=new ContactResultMessage(request.getMessageId(),request.getPeer(),ErrorCode.OK,"会话已加载",profiles,snapshot.messages(),
                     snapshot.latestSequences(),snapshot.readSequences(),snapshot.nextPeer());
         }catch(DatabaseOperationException failure){error(session,request,ErrorCode.DATABASE_ERROR,"会话加载失败，请稍后重试");return;}

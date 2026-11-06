@@ -190,12 +190,12 @@ public final class ChatServer implements AutoCloseable {
         MessageType type = message.getType();
         if (type == MessageType.ERROR) { session.close(); return; } // Never create an ERROR reply loop.
         if (type == MessageType.LOGIN_RESULT || type == MessageType.REGISTER_RESULT || type == MessageType.ONLINE_USERS || type == MessageType.HISTORY_RESULT || type == MessageType.FILE_STATUS || type == MessageType.GROUP_RESULT
-                || type == MessageType.DELIVERY_PUSH || type == MessageType.DELIVERY_SYNC_RESULT || type == MessageType.DELIVERY_ACK_RESULT || type == MessageType.CONTACT_RESULT||type==MessageType.ATTACHMENT_RESULT) {
+                || type == MessageType.DELIVERY_PUSH || type == MessageType.DELIVERY_SYNC_RESULT || type == MessageType.DELIVERY_ACK_RESULT || type == MessageType.CONTACT_RESULT||type==MessageType.ATTACHMENT_RESULT||type==MessageType.FRIEND_RESULT) {
             replyRequestError(session, message, ErrorCode.INVALID_REQUEST);
             return;
         }
         boolean requiresLogin = switch (type) {
-            case ATTACHMENT_REQUEST,CONTACT_REQUEST, DELIVERY_SYNC_REQUEST, DELIVERY_ACK, GROUP_REQUEST, FILE_ABORT, HISTORY_REQUEST, PRIVATE_CHAT, GROUP_CHAT, FILE_REQUEST, FILE_ACCEPT, FILE_REJECT, FILE_DATA, FILE_COMPLETE -> true;
+            case FRIEND_REQUEST,ATTACHMENT_REQUEST,CONTACT_REQUEST, DELIVERY_SYNC_REQUEST, DELIVERY_ACK, GROUP_REQUEST, FILE_ABORT, HISTORY_REQUEST, PRIVATE_CHAT, GROUP_CHAT, FILE_REQUEST, FILE_ACCEPT, FILE_REJECT, FILE_DATA, FILE_COMPLETE -> true;
             default -> false;
         };
         if (requiresLogin && session.username().isEmpty()) {
@@ -226,7 +226,9 @@ public final class ChatServer implements AutoCloseable {
     }
 
     private void replyRequestError(ClientSession session, ChatMessage request, ErrorCode code) {
-        if(request instanceof com.team.chat.common.model.AttachmentRequestMessage a){
+        if(request instanceof com.team.chat.common.model.FriendRequestMessage f){
+            try{session.send(new com.team.chat.common.model.FriendResultMessage(f,code,"好友操作未完成："+code.name(),java.util.List.of()));}catch(IOException failure){session.close();}
+        }else if(request instanceof com.team.chat.common.model.AttachmentRequestMessage a){
             try{session.send(com.team.chat.common.model.AttachmentResultMessage.failure(a,code,"附件请求未完成："+code.name()));}catch(IOException failure){session.close();}
         }else if (request instanceof com.team.chat.common.model.ContactRequestMessage c) {
             try {session.send(new com.team.chat.common.model.ContactResultMessage(c.getMessageId(),c.getPeer(),code,

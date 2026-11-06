@@ -70,6 +70,7 @@ class HistoryClientTest {
         }
     }
     @Test void liveChatKeepsWorkingAlongsideIndependentHistoryCallback() throws Exception {
+        com.team.chat.TestFriendships.acceptAll(db);
         try (var alice = new ChatClient(); var bob = new ChatClient()) {
             var a = login(alice, "alice"); var b = login(bob, "bob");
             alice.sendPrivate("bob", "实时消息"); var live = (PrivateMessage)((DeliveryPushMessage)b.await("delivery-push").value()).getItem().message(); a.await("private");

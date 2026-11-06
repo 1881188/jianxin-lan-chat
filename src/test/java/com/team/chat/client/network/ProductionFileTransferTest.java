@@ -32,6 +32,7 @@ class ProductionFileTransferTest {
         files = new FileTransferService(new JdbcMessageRepository(db));
         var users = new UserService(new JdbcUserRepository(db), new PasswordHasher());
         users.register("alice", "test-password", "Alice"); users.register("bob", "test-password", "Bob");
+        com.team.chat.TestFriendships.acceptAll(db);
         server.start();
         alice = new ChatClient(); bob = new ChatClient(); a = new ClientProbe(); b = new ClientProbe();
         alice.addListener(a); bob.addListener(b);

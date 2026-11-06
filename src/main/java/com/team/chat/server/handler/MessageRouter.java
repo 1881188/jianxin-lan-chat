@@ -58,6 +58,8 @@ public final class MessageRouter {
             case ATTACHMENT_REQUEST -> AttachmentRequestMessage.class;
             case ATTACHMENT_RESULT -> AttachmentResultMessage.class;
             case CONTACT_REQUEST -> ContactRequestMessage.class;
+            case FRIEND_REQUEST -> FriendRequestMessage.class;
+            case FRIEND_RESULT -> FriendResultMessage.class;
             case CONTACT_RESULT -> ContactResultMessage.class;
             case DELIVERY_PUSH -> DeliveryPushMessage.class;
             case DELIVERY_SYNC_REQUEST -> DeliverySyncRequestMessage.class;

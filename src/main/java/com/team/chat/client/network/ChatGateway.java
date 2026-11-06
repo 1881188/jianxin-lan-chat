@@ -8,6 +8,8 @@ import java.nio.file.Path;
  * 业务结果通过 {@link ClientEventListener} 在 EDT 中异步通知。
  */
 public interface ChatGateway extends AutoCloseable {
+    default void requestFriend(com.team.chat.common.model.FriendRequestMessage request){throw new UnsupportedOperationException("此网关尚未支持好友申请");}
+    default void cancelFriend(String id){}
     default java.util.concurrent.CompletableFuture<com.team.chat.common.model.AttachmentResultMessage> attachment(com.team.chat.common.model.AttachmentRequestMessage request){
         return java.util.concurrent.CompletableFuture.failedFuture(new UnsupportedOperationException("此模式不支持真实附件，请使用新版真实连接"));
     }

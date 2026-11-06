@@ -62,6 +62,7 @@ final class ReferenceControls {
                 g.setColor(kind.equals("search")?new Color(0xF0E6ED):INK);
                 g.setStroke(new BasicStroke(2.7f,BasicStroke.CAP_ROUND,BasicStroke.JOIN_ROUND));
                 switch(kind){
+                    case "more"->{g.fillOval(6,21,7,7);g.fillOval(21,21,7,7);g.fillOval(36,21,7,7);}
                     case "search"->{g.drawOval(7,5,25,25);g.drawLine(28,27,40,40);}
                     case "smile"->{g.drawOval(5,5,37,37);g.fillOval(15,16,4,5);g.fillOval(29,16,4,5);g.drawArc(15,22,18,12,195,150);}
                     case "attach"->{

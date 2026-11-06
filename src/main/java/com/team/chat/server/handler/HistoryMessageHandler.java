@@ -9,13 +9,20 @@ import java.util.*;
 /** Read-only history; identity always comes from the authenticated session. */
 public final class HistoryMessageHandler implements MessageHandler<HistoryRequestMessage> {
     private final HistoryService history;
-    public HistoryMessageHandler(HistoryService history){this.history=Objects.requireNonNull(history);}
+    private final com.team.chat.repository.jdbc.JdbcHistoryQuery query;
+    public HistoryMessageHandler(HistoryService history){this(history,null);}
+    public HistoryMessageHandler(HistoryService history,com.team.chat.repository.jdbc.JdbcHistoryQuery query){this.history=Objects.requireNonNull(history);this.query=query;}
     @Override public void handle(ClientSession session, HistoryRequestMessage request) throws ChatException {
         String username=session.username().orElse(null);
         if(username==null){sendError(session,request,ErrorCode.NOT_AUTHENTICATED,"请先登录");return;}
         HistoryPage page;
         try {
             request.validateFields();
+            if(!request.getFilter().isAll()||request.getAnchorMessageId()!=null){
+                if(query==null)throw new IllegalArgumentException("Filtered query not available");
+                var result=query.query(username,request);
+                send(session,new HistoryResultMessage(request.getMessageId(),request.getConversationType(),request.getPeerUsername(),request.getGroupId(),ErrorCode.OK,"查询成功",result.entries(),result.hasMore(),result.next()));return;
+            }
             var cursor=request.getBefore();
             Long before=cursor==null?null:cursor.timestamp();
             String id=cursor==null?null:cursor.messageId();

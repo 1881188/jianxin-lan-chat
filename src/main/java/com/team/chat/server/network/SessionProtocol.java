@@ -12,13 +12,14 @@ import java.util.UUID;
 final class SessionProtocol {
     private static final Set<Class<?>> ALLOWED = Set.of(
             AttachmentRequestMessage.class,AttachmentResultMessage.class,AttachmentReference.class,AttachmentTarget.class,AttachmentAction.class,
-            ContactRequestMessage.class, ContactResultMessage.class,
+            ContactRequestMessage.class, ContactResultMessage.class,ContactAction.class,
+            FriendRequestMessage.class,FriendResultMessage.class,FriendInvitation.class,FriendAction.class,FriendState.class,
             DeliveryItem.class, DeliveryPushMessage.class, DeliverySyncRequestMessage.class,
             DeliverySyncResultMessage.class, DeliveryAckMessage.class, DeliveryAckResultMessage.class, long[].class,
             ChatMessage.class, GroupRequestMessage.class, GroupResultMessage.class, GroupSummary.class, GroupAction.class, RegisterMessage.class, LoginMessage.class, ResultMessage.class,
             OnlineUsersMessage.class, PrivateMessage.class, GroupMessage.class, FileMessage.class,
             FileStatusMessage.class, FileAbortMessage.class, FileTransferStatus.class,
-            HistoryRequestMessage.class, HistoryResultMessage.class, HistoryEntry.class, HistoryCursor.class,
+            HistoryRequestMessage.class, HistoryResultMessage.class, HistoryEntry.class, HistoryCursor.class,HistoryFilter.class,HistoryFilter.Kind.class,
             SystemMessage.class, UserSummary.class, MessageType.class, ErrorCode.class,
             String.class, Enum.class, ArrayList.class, Object[].class, byte[].class);
 
@@ -43,6 +44,8 @@ final class SessionProtocol {
                 case ATTACHMENT_REQUEST -> AttachmentRequestMessage.class;
                 case ATTACHMENT_RESULT -> AttachmentResultMessage.class;
                 case CONTACT_REQUEST -> ContactRequestMessage.class;
+                case FRIEND_REQUEST -> FriendRequestMessage.class;
+                case FRIEND_RESULT -> FriendResultMessage.class;
                 case CONTACT_RESULT -> ContactResultMessage.class;
                 case DELIVERY_PUSH -> DeliveryPushMessage.class;
                 case DELIVERY_SYNC_REQUEST -> DeliverySyncRequestMessage.class;
@@ -65,7 +68,9 @@ final class SessionProtocol {
                 case HEARTBEAT, LOGOUT -> SystemMessage.class;
             };
             require(message.getClass() == expected, "Message class/type mismatch");
-            if(message instanceof AttachmentRequestMessage a){a.validateFields();
+            if(message instanceof FriendRequestMessage f){f.validateFields();
+            }else if(message instanceof FriendResultMessage f){f.validateFields();
+            }else if(message instanceof AttachmentRequestMessage a){a.validateFields();
             }else if(message instanceof AttachmentResultMessage a){a.validateFields();
             }else if (message instanceof ContactRequestMessage c) { c.validateFields();
             } else if (message instanceof ContactResultMessage c) { c.validateFields();

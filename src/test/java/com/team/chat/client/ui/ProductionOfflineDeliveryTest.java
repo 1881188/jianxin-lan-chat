@@ -32,6 +32,7 @@ class ProductionOfflineDeliveryTest {
         server=ServerApplication.create(database,InetAddress.getLoopbackAddress(),0,0);
         var users=new JdbcUserRepository(database);var accounts=new UserService(users,new PasswordHasher());
         for(String user:List.of("alice","bob","carol"))accounts.register(user,PASSWORD,user);
+        com.team.chat.TestFriendships.acceptAll(database);
         groupId=new GroupService(new JdbcGroupRepository(database),users).ensureFixedGroup("offline test","alice",List.of("bob","carol")).id();
         server.start();
     }

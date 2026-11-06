@@ -33,6 +33,7 @@ public final class ChatClient extends AbstractChatGateway {
     private final GroupRequests groupRequests = new GroupRequests();
     private final DeliveryRequests deliveryRequests = new DeliveryRequests();
     private final ContactRequests contactRequests = new ContactRequests();
+    private final FriendRequests friendRequests=new FriendRequests();
     private record AttachmentCall(AttachmentRequestMessage request,CompletableFuture<AttachmentResultMessage> future){}
     private final Map<String,AttachmentCall> attachmentCalls=new HashMap<>();
     private int queuedDeliveries;
@@ -158,6 +159,7 @@ public final class ChatClient extends AbstractChatGateway {
                     if (!current(epoch)) return;
                     lastReceivedNanos = System.nanoTime();
                     switch (message.getType()) {
+                        case FRIEND_RESULT -> {var result=(FriendResultMessage)message;if(friendRequests.accept(result,username))emit(l->{if(current(epoch))l.onFriendResult(result);});}
                         case ATTACHMENT_RESULT -> {
                             var result=(AttachmentResultMessage)message;var call=attachmentCalls.remove(result.getRequestId());
                             if(call!=null){
@@ -326,6 +328,15 @@ public final class ChatClient extends AbstractChatGateway {
         }
     }
     public void cancelContacts(String id){synchronized(guard){contactRequests.remove(id);}}
+    public void requestFriend(FriendRequestMessage request){
+        request.validateFields();synchronized(guard){
+            if(closed||state!=ClientConnectionState.AUTHENTICATED||!friendRequests.add(request))throw new IllegalStateException("好友操作暂不可用，请稍后重试");
+            long epoch=generation;
+            deadlines.schedule(()->{synchronized(guard){if(!current(epoch))return;var expired=friendRequests.remove(request.getMessageId());if(expired!=null)emit(l->{if(current(epoch))l.onFriendResult(new FriendResultMessage(expired,ErrorCode.INTERNAL_ERROR,"操作响应超时，请刷新确认",List.of()));});}},15,TimeUnit.SECONDS);
+            enqueue(()->{if(current(epoch))sendNow(request,epoch);});
+        }
+    }
+    public void cancelFriend(String id){synchronized(guard){friendRequests.remove(id);}}
     public CompletableFuture<AttachmentResultMessage> attachment(AttachmentRequestMessage request){
         request.validateFields();var future=new CompletableFuture<AttachmentResultMessage>();
         synchronized(guard){
@@ -425,6 +436,7 @@ public final class ChatClient extends AbstractChatGateway {
             historyRequests.clear();
             deliveryRequests.clear();queuedDeliveries=0;
             contactRequests.clear();
+            friendRequests.clear();
             attachmentCalls.values().forEach(call->call.future().completeExceptionally(new IOException("连接中断，附件操作结果未确认")));attachmentCalls.clear();
             for (var request : groupRequests.drain())
                 emit(l -> l.onGroupResult(GroupRequests.failure(request, ErrorCode.NOT_AUTHENTICATED,

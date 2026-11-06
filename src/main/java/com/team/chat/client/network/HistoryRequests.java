@@ -23,6 +23,7 @@ final class HistoryRequests {
                 || result.getGroupId() != request.getGroupId() || result.getEntries().size() > request.getLimit())
             throw new IOException("历史响应目标或数量与请求不符");
         for (var entry : result.getEntries()) {
+            if(entry.timestamp()<request.getFilter().fromInclusive()||entry.timestamp()>=request.getFilter().toExclusive())throw new IOException("历史响应超出日期范围");
             if (entry.type() == MessageType.PRIVATE_CHAT
                     && !((entry.sender().equals(self) && entry.receiver().equals(request.getPeerUsername()))
                     || (entry.receiver().equals(self) && entry.sender().equals(request.getPeerUsername()))))
@@ -31,6 +32,7 @@ final class HistoryRequests {
             if (before != null && compare(entry.cursor(), before) >= 0)
                 throw new IOException("历史响应未向更早记录推进");
         }
+        if(result.isSuccess()&&request.getAnchorMessageId()!=null&&result.getEntries().stream().noneMatch(e->e.messageId().equals(request.getAnchorMessageId())))throw new IOException("历史定位缺少目标消息");
         return true;
     }
     static int compare(HistoryCursor a, HistoryCursor b) {

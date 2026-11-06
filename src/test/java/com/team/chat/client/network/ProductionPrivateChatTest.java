@@ -32,6 +32,7 @@ class ProductionPrivateChatTest {
         client.connect("127.0.0.1", server.tcpPort()); probe.awaitState(ClientConnectionState.CONNECTED);
         client.register(name, "temporary-password", name);
         assertTrue(((ResultMessage) probe.await("register").value()).isSuccess());
+        com.team.chat.TestFriendships.acceptAll(db);
         client.login(name, "temporary-password");
         assertTrue(((ResultMessage) probe.await("login").value()).isSuccess());
         probe.await("users");
@@ -131,6 +132,7 @@ class ProductionPrivateChatTest {
         void login(String name) throws Exception {
             send(new RegisterMessage(name,"temporary-password",name));
             assertTrue(((ResultMessage)next(MessageType.REGISTER_RESULT)).isSuccess());
+            com.team.chat.TestFriendships.acceptAll(db);
             send(new LoginMessage(name,"temporary-password"));
             assertTrue(((ResultMessage)next(MessageType.LOGIN_RESULT)).isSuccess());next(MessageType.ONLINE_USERS);
         }

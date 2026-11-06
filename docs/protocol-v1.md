@@ -72,3 +72,7 @@ PrivateMessage 提供保留原始 ID 和时间的完整构造器，便于 B 从�
 ## 2026-10-10 心跳规则补充
 
 阶段 5 超时规则已接入 codex/heartbeat-integration：真实客户端连接后每 15 秒发送原 HEARTBEAT/SystemMessage，服务器每 5 秒检查并关闭 60 秒无有效请求的连接；客户端 60 秒无有效响应时在下一次心跳检查中关闭连接。收到普通有效消息也刷新活动时间，计时使用单调时钟。没有新增 DTO 字段或修改序列化版本。恢复网络仍需手动连接/登录，不能称为自动重连。完整规则及兼容边界见 [心跳整合说明](heartbeat-integration.md)。
+
+## 2026-11-06 好友与历史筛选扩展
+
+新增 FRIEND_REQUEST/FRIEND_RESULT、CONTACT_REQUEST 操作字段、个性化 UserSummary、群最近消息摘要及 HistoryFilter/anchorMessageId。当前字段与权限见 [好友和历史入口整合](friends-and-conversation-navigation.md)。本文件前面的 15 类消息是初始阶段记录；本轮 DTO 需所有端统一更新和重启，不与旧输出混用。

@@ -86,6 +86,7 @@ class ProductionHistoryTest {
         }
     }
     @Test void stickerTextSurvivesPrivateAndGroupSocketPersistence() throws Exception {
+        com.team.chat.TestFriendships.acceptAll(db);
         String token=com.team.chat.client.sticker.StickerCatalog.ALL.get(0).token();
         try(var a=new Peer("alice");var b=new Peer("bob")){
             a.out.writeObject(new PrivateMessage("alice","bob",token));a.out.flush();

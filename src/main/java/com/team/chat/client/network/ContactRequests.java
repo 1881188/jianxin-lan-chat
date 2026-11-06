@@ -18,7 +18,8 @@ final class ContactRequests {
         if(result.getNextPeer()!=null&&request.getAfterPeer()!=null&&Arrays.compareUnsigned(
                 result.getNextPeer().getBytes(StandardCharsets.UTF_8),request.getAfterPeer().getBytes(StandardCharsets.UTF_8))<=0)
             throw new IOException("联系人分页游标未前进");
-        var users=new HashSet<String>();for(var user:result.getContacts()){if(user.username().equals(username))throw new IOException("联系人响应包含本人");users.add(user.username());}
+        var users=new HashSet<String>();for(var user:result.getContacts()){
+            if(user.username().equals(username)&&!(request.getAction()==com.team.chat.common.protocol.ContactAction.PROFILE&&username.equals(request.getPeer())))throw new IOException("联系人响应包含本人");users.add(user.username());}
         for(var entry:result.getMessages()){
             String peer=username.equals(entry.sender())?entry.receiver():username.equals(entry.receiver())?entry.sender():null;
             if(peer==null||!users.contains(peer))throw new IOException("联系人响应包含其他会话");

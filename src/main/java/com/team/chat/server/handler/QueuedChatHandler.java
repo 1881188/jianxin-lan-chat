@@ -13,8 +13,14 @@ import java.util.*;
 public final class QueuedChatHandler {
     private final SessionManager sessions;
     private final DeliveryStore store;
+    @FunctionalInterface public interface PrivatePermission{void check(String actor,String peer)throws DatabaseOperationException;}
+    private final PrivatePermission privatePermission;
     public QueuedChatHandler(SessionManager sessions, DeliveryStore store) {
+        this(sessions,store,(actor,peer)->{});
+    }
+    public QueuedChatHandler(SessionManager sessions,DeliveryStore store,PrivatePermission privatePermission){
         this.sessions = Objects.requireNonNull(sessions); this.store = Objects.requireNonNull(store);
+        this.privatePermission=Objects.requireNonNull(privatePermission);
     }
     public void register(MessageRouter router) {
         router.register(MessageType.PRIVATE_CHAT, PrivateMessage.class, this::privateChat);
@@ -35,9 +41,9 @@ public final class QueuedChatHandler {
             if(AttachmentReference.parse(authenticated.getContent()).isPresent())throw new IllegalArgumentException("Attachments must be published by verified upload");
         } catch (RuntimeException invalid) { error(session, ErrorCode.INVALID_REQUEST); return; }
         DeliveryItem delivery;
-        try { delivery = store.savePrivate(authenticated); }
+        try {privatePermission.check(actor,authenticated.getReceiver());delivery = store.savePrivate(authenticated); }
         catch (DatabaseOperationException unavailable) { error(session, ErrorCode.DATABASE_ERROR); return; }
-        catch (IllegalArgumentException invalid) { error(session, ErrorCode.INVALID_REQUEST); return; }
+        catch (IllegalArgumentException invalid) { error(session,invalid instanceof FriendRequiredException?ErrorCode.FRIEND_REQUIRED:ErrorCode.INVALID_REQUEST); return; }
         catch (RuntimeException failure) { error(session, ErrorCode.INTERNAL_ERROR); return; }
         try { requireSameMessage(delivery, authenticated); }
         catch (RuntimeException invalidResult) { error(session, ErrorCode.INTERNAL_ERROR); return; }
@@ -100,6 +106,6 @@ public final class QueuedChatHandler {
         catch (IOException failure) { session.close(); throw new NetworkException("Saved-message echo failed",failure); }
     }
     private static void error(ClientSession session, ErrorCode code) throws NetworkException {
-        new ErrorMessageHandler(code, "消息处理结果：" + code.name() + "；请勿自动重复发送").handle(session,null);
+        new ErrorMessageHandler(code,code==ErrorCode.FRIEND_REQUIRED?"请先发送好友申请，对方同意后才能私聊":"消息处理结果：" + code.name() + "；请勿自动重复发送").handle(session,null);
     }
 }

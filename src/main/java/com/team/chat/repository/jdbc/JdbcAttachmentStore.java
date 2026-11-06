@@ -55,6 +55,7 @@ public final class JdbcAttachmentStore {
     }
     public Publication publish(String actor,AttachmentTarget target,AttachmentReference reference)throws DatabaseOperationException,GroupPermissionException{
         return transaction(c->{
+            authorizeTarget(c,actor,target);
             Stored stored=authorize(c,actor,target,reference.id(),false);
             if(!stored.owner().equals(actor)||!stored.reference().equals(reference)||stored.ready())throw new IllegalArgumentException("Invalid attachment publication");
             long now=System.currentTimeMillis();ChatMessage message;List<DeliveryItem> rows;
@@ -94,6 +95,7 @@ public final class JdbcAttachmentStore {
             if(target.type()==MessageType.PRIVATE_CHAT)q.setString(1,target.peer());else q.setLong(1,target.groupId());q.setString(2,actor);
             try(var r=q.executeQuery()){if(!r.next())throw new GroupPermissionException("Attachment target unavailable");}
         }
+        if(target.type()==MessageType.PRIVATE_CHAT)JdbcFriendStore.requireFriends(c,actor,target.peer());
     }
     @FunctionalInterface private interface Operation<T>{T run(Connection c)throws SQLException,GroupPermissionException;}
     private <T>T transaction(Operation<T> operation)throws DatabaseOperationException,GroupPermissionException{

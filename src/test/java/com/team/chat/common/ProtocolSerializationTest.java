@@ -51,6 +51,10 @@ class ProtocolSerializationTest {
                 new DeliverySyncResultMessage(sync.getMessageId(), ErrorCode.OK, "ok", 0, 1, 1, List.of(delivery), false),
                 ack, new DeliveryAckResultMessage(ack.getMessageId(), ErrorCode.OK, "ok", new long[]{1})));
         var contact=new ContactRequestMessage("alice","bob");messages.add(contact);
+        for(var action:FriendAction.values()){
+            var request=new FriendRequestMessage("alice",action,action==FriendAction.SEND?"bob":null,action==FriendAction.ACCEPT||action==FriendAction.REJECT?UUID.randomUUID().toString():null);
+            messages.add(request);messages.add(new FriendResultMessage(request,ErrorCode.INVALID_REQUEST,"denied",List.of()));
+        }
         messages.add(new ContactResultMessage(contact.getMessageId(),"bob",ErrorCode.OK,"ok",List.of(new UserSummary("bob","小红","OFFLINE")),List.of()));
         var reference=new AttachmentReference(UUID.randomUUID().toString(),"附件.txt",1,"a".repeat(64));
         for(var action:AttachmentAction.values()){

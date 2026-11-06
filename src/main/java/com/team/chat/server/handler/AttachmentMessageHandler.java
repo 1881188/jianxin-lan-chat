@@ -68,7 +68,8 @@ public final class AttachmentMessageHandler implements MessageHandler<Attachment
             reply(session,result);
         }catch(GroupPermissionException denied){reply(session,AttachmentResultMessage.failure(request,ErrorCode.GROUP_PERMISSION_DENIED,"附件不可用，或你没有此会话的下载权限"));}
         catch(DatabaseOperationException failure){reply(session,AttachmentResultMessage.failure(request,ErrorCode.DATABASE_ERROR,"附件状态未确认，请查看聊天记录后再决定是否重试"));}
-        catch(IllegalArgumentException invalid){reply(session,AttachmentResultMessage.failure(request,ErrorCode.INVALID_REQUEST,"附件参数、顺序或存储配额不允许此次操作"));}
+        catch(IllegalArgumentException invalid){reply(session,AttachmentResultMessage.failure(request,invalid instanceof FriendRequiredException?ErrorCode.FRIEND_REQUIRED:ErrorCode.INVALID_REQUEST,
+                invalid instanceof FriendRequiredException?"请先成为好友，再发送私聊附件":"附件参数、顺序或存储配额不允许此次操作"));}
         catch(IOException|NoSuchAlgorithmException failure){reply(session,AttachmentResultMessage.failure(request,ErrorCode.FILE_TRANSFER_FAILED,"附件操作失败，请检查文件后重试"));}
     }
     private AttachmentResultMessage begin(ClientSession session,String actor,AttachmentRequestMessage request)throws DatabaseOperationException,GroupPermissionException,IOException,NoSuchAlgorithmException{

@@ -120,6 +120,31 @@ CREATE TABLE IF NOT EXISTS private_contact (
     CHECK (owner_username <> peer_username)
 );
 
+CREATE TABLE IF NOT EXISTS contact_note (
+    owner_username TEXT NOT NULL REFERENCES user(username) ON UPDATE CASCADE ON DELETE CASCADE,
+    peer_username TEXT NOT NULL REFERENCES user(username) ON UPDATE CASCADE ON DELETE CASCADE,
+    remark TEXT NOT NULL CHECK (length(trim(remark)) BETWEEN 1 AND 40),
+    PRIMARY KEY (owner_username,peer_username),
+    CHECK (owner_username<>peer_username)
+);
+
+CREATE TABLE IF NOT EXISTS friendship (
+    owner_username TEXT NOT NULL REFERENCES user(username) ON UPDATE CASCADE ON DELETE CASCADE,
+    peer_username TEXT NOT NULL REFERENCES user(username) ON UPDATE CASCADE ON DELETE CASCADE,
+    PRIMARY KEY (owner_username,peer_username),
+    CHECK (owner_username<>peer_username)
+);
+CREATE TABLE IF NOT EXISTS friend_request (
+    request_id TEXT PRIMARY KEY,
+    sender TEXT NOT NULL REFERENCES user(username) ON UPDATE CASCADE ON DELETE CASCADE,
+    receiver TEXT NOT NULL REFERENCES user(username) ON UPDATE CASCADE ON DELETE CASCADE,
+    state TEXT NOT NULL CHECK (state IN ('PENDING','ACCEPTED','REJECTED')),
+    created_at INTEGER NOT NULL,
+    UNIQUE (sender,receiver),
+    CHECK (sender<>receiver)
+);
+CREATE INDEX IF NOT EXISTS idx_friend_request_receiver ON friend_request(receiver,state);
+
 CREATE TABLE IF NOT EXISTS group_read_state (
     group_id INTEGER NOT NULL,
     username TEXT NOT NULL,

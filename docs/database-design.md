@@ -95,3 +95,7 @@ B 负责建表、JDBC/内存仓储、认证与消息/群组/历史/文件业务�
 现有测试涵盖唯一账号、目标/外键约束、消息/群组存储、权限、分页、文件原子回滚与竞争状态；本轮补全新版表情及重开库回归、全部文件终态保护和只读 SQL 检查。正式 Socket 文件/表情/心跳集成测试沿用 A/C 已有测试，不重写其功能。
 
 自动测试使用临时库，不能证明队友生产库或多机网络已验收。实际 Navicat 展示与现场记录按 [B 收尾交接](member-b-final-handoff.md) 执行；最终截图、课程报告、PPT 与发布包仍由团队安排。
+
+## 2026-11-06 增量关系与资料表
+
+本轮 A 增加 friend_request、friendship、contact_note；同意申请与双向关系/联系人原子提交，旧联系人不自动转换为好友，备注只按 owner 查询。另有服务器附件 attachment（字节存储于服务器附件目录，SQLite 只保存元数据）及群阅读位置 group_read_state，不能与早期实时 file_record 设计混淆。字段、权限、迁移和 B/C 复核事项见 [好友与聊天记录入口整合](friends-and-conversation-navigation.md) 及 [服务器附件](stored-attachments.md)。本页此前的 B 个人分工仍是该阶段交付记录。

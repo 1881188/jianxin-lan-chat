@@ -145,9 +145,13 @@ public final class MockChatGateway extends AbstractChatGateway {
                             "演示历史 · 第 " + (i + 1) + " 条记录\n这是模拟内容，用来体验重新查看和向前翻页。", historyTime + (i / 3) * 60000L));
                 }
                 rows.sort((a, b) -> HistoryRequests.compare(a.cursor(), b.cursor()));
+                var filter=request.getFilter();
+                rows.removeIf(e->e.timestamp()<filter.fromInclusive()||e.timestamp()>=filter.toExclusive()||!e.content().toLowerCase(java.util.Locale.ROOT).contains(filter.keyword().toLowerCase(java.util.Locale.ROOT))||filter.kind()==HistoryFilter.Kind.FILES||filter.kind()==HistoryFilter.Kind.STICKERS);
                 if (request.getBefore() != null) rows.removeIf(e -> HistoryRequests.compare(e.cursor(), request.getBefore()) >= 0);
-                boolean more = rows.size() > request.getLimit();
-                var page = List.copyOf(rows.subList(Math.max(0, rows.size() - request.getLimit()), rows.size()));
+                int end=rows.size();
+                if(request.getAnchorMessageId()!=null){for(int i=0;i<rows.size();i++)if(rows.get(i).messageId().equals(request.getAnchorMessageId())){end=Math.min(rows.size(),i+request.getLimit()/2+1);break;}}
+                int start=Math.max(0,end-request.getLimit());boolean more=start>0;
+                var page = List.copyOf(rows.subList(start,end));
                 result = new HistoryResultMessage(request.getMessageId(), request.getConversationType(), request.getPeerUsername(), request.getGroupId(),
                         ErrorCode.OK, "模拟历史，不是数据库记录", page, more, more ? page.get(0).cursor() : null);
             }

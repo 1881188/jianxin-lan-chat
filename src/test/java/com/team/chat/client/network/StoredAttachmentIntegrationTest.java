@@ -26,6 +26,7 @@ class StoredAttachmentIntegrationTest {
         db=new DatabaseManager(directory.resolve("stored.db"));restart();
         var users=new UserService(new JdbcUserRepository(db),new PasswordHasher());
         for(String name:List.of("alice","bob","carol","outsider"))users.register(name,"test-only",name);
+        com.team.chat.TestFriendships.acceptAll(db);
         groups=new GroupService(new JdbcGroupRepository(db),new JdbcUserRepository(db));
     }
     void restart()throws Exception{if(server!=null){server.close();assertTrue(server.awaitTermination(5,TimeUnit.SECONDS));}server=ServerApplication.create(db,InetAddress.getLoopbackAddress(),0,0);server.start();}

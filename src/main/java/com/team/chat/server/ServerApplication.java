@@ -31,7 +31,9 @@ public final class ServerApplication {
         router.register(MessageType.CONTACT_REQUEST, ContactRequestMessage.class,
                 new ContactMessageHandler(sessions,new com.team.chat.repository.jdbc.JdbcContactDirectory(database)));
         var deliveries = new com.team.chat.repository.jdbc.JdbcDeliveryStore(database);
-        new QueuedChatHandler(sessions, deliveries).register(router);
+        var friends=new com.team.chat.repository.jdbc.JdbcFriendStore(database);
+        new QueuedChatHandler(sessions,deliveries,friends::requireFriends).register(router);
+        router.register(MessageType.FRIEND_REQUEST,FriendRequestMessage.class,new FriendMessageHandler(sessions,friends));
         new DeliveryRequestHandler(sessions, deliveries).register(router);
         var groupService = new GroupService(new JdbcGroupRepository(database), new JdbcUserRepository(database));
         new GroupManagementHandler(sessions,
@@ -39,7 +41,7 @@ public final class ServerApplication {
                 new com.team.chat.repository.jdbc.JdbcGroupReadStore(database)).register(router);
         router.register(MessageType.HISTORY_REQUEST, HistoryRequestMessage.class,
                 new HistoryMessageHandler(new HistoryService(new JdbcMessageRepository(database),
-                        groupService)));
+                        groupService),new com.team.chat.repository.jdbc.JdbcHistoryQuery(database)));
         router.register(MessageType.HEARTBEAT, SystemMessage.class, (session, message) -> {
             try { session.send(new SystemMessage(MessageType.HEARTBEAT, ProtocolConstants.SERVER_SENDER)); }
             catch (IOException failure) { throw new NetworkException("Heartbeat response failed", failure); }
@@ -57,7 +59,7 @@ public final class ServerApplication {
                     public void create(FileMessage request) throws DatabaseOperationException { files.create(request); }
                     public boolean transition(String id, FileTransferStatus expected, FileTransferStatus next)
                             throws DatabaseOperationException { return files.transition(id, expected, next); }
-                });
+                },friends::requireFriends);
         try {
             server.attachFileTransfers(coordinator);
             coordinator.register(router);

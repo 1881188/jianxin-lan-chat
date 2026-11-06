@@ -27,6 +27,7 @@ class ProductionGroupManagementClientTest {
         var users=new UserService(new JdbcUserRepository(db),new PasswordHasher());
         for(String name:List.of("alice","bob","carol"))users.register(name,"temporary-password",name);
         new GroupService(new JdbcGroupRepository(db),new JdbcUserRepository(db)).createGroup("carol","unrelated");
+        com.team.chat.TestFriendships.acceptAll(db);
         server.start();
     }
     @AfterEach void stop() throws Exception{server.close();assertTrue(server.awaitTermination(3,TimeUnit.SECONDS));}

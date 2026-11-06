@@ -17,4 +17,7 @@ public interface ContactDirectory {
         if(afterPeer!=null)throw new IllegalArgumentException("Pagination unavailable");return find(username,null);
     }
     default Snapshot markRead(String username,String peer,long through)throws DatabaseOperationException{throw new IllegalArgumentException("Read state unavailable");}
+    default Snapshot profile(String username,String peer)throws DatabaseOperationException{return find(username,peer);}
+    default Snapshot search(String username,String query,String afterPeer)throws DatabaseOperationException{throw new IllegalArgumentException("Search unavailable");}
+    default Snapshot remark(String username,String peer,String remark)throws DatabaseOperationException{throw new IllegalArgumentException("Remarks unavailable");}
 }
