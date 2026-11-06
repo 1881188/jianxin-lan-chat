@@ -36,6 +36,7 @@ public final class ClientSession implements AutoCloseable {
 
     public ClientSession(Socket socket, int handshakeTimeoutMillis) throws IOException {
         this.socket = Objects.requireNonNull(socket, "socket");
+        socket.setTcpNoDelay(true);
         if (handshakeTimeoutMillis <= 0) {
             throw new IllegalArgumentException("handshakeTimeoutMillis must be positive");
         }

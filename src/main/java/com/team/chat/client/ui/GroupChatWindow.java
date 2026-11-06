@@ -17,6 +17,7 @@ final class GroupChatWindow extends JDialog implements ClientEventListener {
     private final ChatGateway gateway;
     private final String self;
     private final boolean demo;
+    private final com.team.chat.client.file.ClientAttachments attachments;
     private final GroupConversationStore store = new GroupConversationStore();
     private final DefaultListModel<GroupConversationStore.Conversation> model = new DefaultListModel<>();
     private final JList<GroupConversationStore.Conversation> groups = new JList<>(model);
@@ -47,8 +48,11 @@ final class GroupChatWindow extends JDialog implements ClientEventListener {
             leave = button("退出群聊",false), disband = button("解散群聊",false);
 
     GroupChatWindow(JFrame owner, ChatGateway gateway, String self, boolean demo) {
+        this(owner,gateway,self,demo,null);
+    }
+    GroupChatWindow(JFrame owner,ChatGateway gateway,String self,boolean demo,com.team.chat.client.file.ClientAttachments attachments){
         super(owner, "见信 · 群聊空间", false);
-        this.gateway = gateway; this.self = self; this.demo = demo;
+        this.gateway = gateway; this.self = self; this.demo = demo;this.attachments=attachments;
         setDefaultCloseOperation(HIDE_ON_CLOSE);
         setSize(1080, 740); setMinimumSize(new Dimension(900, 640)); setLocationRelativeTo(owner);
         JPanel root = PostalArt.scene(new BorderLayout(0,0),false); root.setBorder(new EmptyBorder(54,18,18,18));
@@ -85,7 +89,7 @@ final class GroupChatWindow extends JDialog implements ClientEventListener {
         history.addActionListener(e -> {
             if (!authenticated || selected == null) { notice.setText("请先登录并选择群会话"); return; }
             if (historyWindow != null) historyWindow.dispose();
-            historyWindow = new HistoryWindow(this, gateway, self, com.team.chat.common.protocol.MessageType.GROUP_CHAT, null, selected.id, demo);
+            historyWindow = new HistoryWindow(this, gateway, self, com.team.chat.common.protocol.MessageType.GROUP_CHAT, null, selected.id, demo,attachments);
             historyWindow.showHistory();
         });
         JPanel headerActions = clear(new FlowLayout(FlowLayout.LEFT, 6, 4));
@@ -100,7 +104,10 @@ final class GroupChatWindow extends JDialog implements ClientEventListener {
         composer.setFont(font(Font.PLAIN, 15)); composer.setLineWrap(true); composer.setWrapStyleWord(true);
         composer.setForeground(TEXT); composer.setBackground(SURFACE);composer.setOpaque(false); composer.setBorder(new EmptyBorder(8, 8, 8, 8)); bottom.add(stickerComposer);
         JPanel actions = clear(new BorderLayout());
-        JButton stickers=button("表情包",false);stickers.addActionListener(e->stickerComposer.showPicker(stickers));actions.add(stickers,BorderLayout.WEST); actions.add(send, BorderLayout.EAST);
+        JButton stickers=button("表情包",false);stickers.addActionListener(e->stickerComposer.showPicker(stickers));
+        JButton attach=button("发送附件",false);attach.addActionListener(e->{if(selected==null)notice.setText("请先选择群聊");
+            else AttachmentCards.chooseUpload(this,attachments,new AttachmentTarget(MessageType.GROUP_CHAT,null,selected.id));});
+        JPanel left=clear(new FlowLayout(FlowLayout.LEFT,8,0));left.add(stickers);left.add(attach);actions.add(left,BorderLayout.WEST);actions.add(send, BorderLayout.EAST);
         bottom.add(actions, BorderLayout.SOUTH); main.add(bottom, BorderLayout.SOUTH); root.add(main); setContentPane(root);
         send.addActionListener(e -> sendMessage());
         composer.getInputMap().put(KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, 0), "send-group");
@@ -319,7 +326,9 @@ final class GroupChatWindow extends JDialog implements ClientEventListener {
     private void clearPending() {
         timeouts.values().forEach(Timer::stop); timeouts.clear(); pending.clear(); updateSend();
     }
-    private void render() {
+    private void render(){render(true);}
+    private void render(boolean scrollToEnd) {
+        int scroll=messageScroll.getVerticalScrollBar().getValue();
         messages.removeAll();
         if (selected == null || selected.messages.isEmpty()) {
             JPanel empty = vertical(SURFACE); empty.setOpaque(false); empty.setBorder(new EmptyBorder(70, 20, 40, 20));
@@ -332,18 +341,23 @@ final class GroupChatWindow extends JDialog implements ClientEventListener {
             JPanel body = vertical(SURFACE); body.setOpaque(false);
             String time = MessageDates.full(message.getTimestamp());
             body.add(label((own ? "我" : message.getSender()) + "   " + time, 11, MUTED)); gap(body, 7);
-            JComponent bubble=MessageContent.view(message.getContent(),own,350);body.add(bubble);
-            if (own) { gap(body, 5); body.add(label(demo ? "演示回显" : "服务器已保存 · 不代表全员送达或已读", 10, MUTED)); }
+            JComponent bubble=AttachmentCards.view(message.getContent(),own,350,.75,attachments,new AttachmentTarget(MessageType.GROUP_CHAT,null,selected.id));body.add(bubble);
+            if (own) { gap(body, 5);String state=demo?"演示回显":"服务器已保存 · 不代表全员送达或已读";
+                var ref=AttachmentReference.parse(message.getContent());if(ref.isPresent()&&attachments!=null){var update=attachments.state(ref.get().id());
+                    if(update!=null&&update.upload())state=update.phase().label();}
+                body.add(label(state,10,MUTED)); }
             body.setPreferredSize(new Dimension(Math.max(210,bubble.getPreferredSize().width), body.getPreferredSize().height)); row.add(body, own ? BorderLayout.EAST : BorderLayout.WEST);
             row.setMaximumSize(new Dimension(Integer.MAX_VALUE, row.getPreferredSize().height)); messages.add(row);
         }
         messages.add(Box.createVerticalGlue()); messages.revalidate(); messages.repaint();
-        SwingUtilities.invokeLater(() -> messageScroll.getVerticalScrollBar().setValue(messageScroll.getVerticalScrollBar().getMaximum()));
+        SwingUtilities.invokeLater(() -> messageScroll.getVerticalScrollBar().setValue(scrollToEnd?messageScroll.getVerticalScrollBar().getMaximum():scroll));
     }
     public void onGroupMessage(GroupMessage message) {
         if(released || revoked.contains(message.getGroupId()))return;
+        if(self.equals(message.getSender())&&attachments!=null)AttachmentReference.parse(message.getContent()).ifPresent(attachments::confirmed);
         try {
             boolean fresh = store.receive(message, selected == null ? null : selected.id, isVisible()&&isActive(), self);
+            if(self.equals(message.getSender())&&AttachmentReference.parse(message.getContent()).isPresent())store.open(message.getGroupId(),null).messages.put(message.getMessageId(),message);
             if(!memberships.containsKey(message.getGroupId()))refreshMemberships();
             if (fresh && self.equals(message.getSender()) && message.getContent().equals(pending.get(message.getGroupId()))) {
                 long id = message.getGroupId(); pending.remove(id);
@@ -359,6 +373,12 @@ final class GroupChatWindow extends JDialog implements ClientEventListener {
             if (fresh && self.equals(message.getSender())) notice.setText("群 " + message.getGroupId() + " 已收到服务器回显；不代表全体成员已读");
         } catch (IllegalStateException full) { notice.setText(full.getMessage()); }
     }
+    void attachmentUpdated(com.team.chat.client.file.AttachmentUpdate update){
+        if(released||update.reference()==null||!memberships.containsKey(update.target().groupId()))return;
+        store.receive(new GroupMessage(update.reference().id(),self,update.target().groupId(),update.reference().token(),update.started(),ProtocolConstants.PROTOCOL_VERSION),null,false,self);
+        refreshGroups();
+    }
+    void attachmentsChanged(long id){if(!released){if(selected!=null&&selected.id==id)render(false);if(historyWindow!=null)historyWindow.attachmentsChanged();}}
     public void onConnectionStateChanged(ClientConnectionState state) {
         authenticated = state == ClientConnectionState.AUTHENTICATED; updateSend();
     }

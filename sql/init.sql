@@ -128,3 +128,19 @@ CREATE TABLE IF NOT EXISTS group_read_state (
     FOREIGN KEY (group_id,username) REFERENCES group_member(group_id,username)
         ON UPDATE CASCADE ON DELETE CASCADE
 );
+
+-- One stored blob per attachment. READY and the conversation message commit together.
+CREATE TABLE IF NOT EXISTS attachment (
+    attachment_id TEXT PRIMARY KEY,
+    owner_username TEXT NOT NULL REFERENCES user(username) ON UPDATE CASCADE ON DELETE RESTRICT,
+    peer_username TEXT REFERENCES user(username) ON UPDATE CASCADE ON DELETE CASCADE,
+    group_id INTEGER REFERENCES chat_group(id) ON UPDATE CASCADE ON DELETE CASCADE,
+    file_name TEXT NOT NULL,
+    file_size INTEGER NOT NULL CHECK (file_size >= 0 AND file_size <= 10485760),
+    file_hash TEXT NOT NULL CHECK (length(file_hash)=64),
+    state TEXT NOT NULL CHECK (state IN ('STAGING','READY')),
+    message_id TEXT UNIQUE REFERENCES message(message_id) ON UPDATE CASCADE ON DELETE CASCADE,
+    CHECK ((peer_username IS NOT NULL AND group_id IS NULL AND peer_username<>owner_username)
+        OR (peer_username IS NULL AND group_id IS NOT NULL)),
+    CHECK ((state='STAGING' AND message_id IS NULL) OR (state='READY' AND message_id IS NOT NULL))
+);

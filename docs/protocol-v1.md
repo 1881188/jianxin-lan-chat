@@ -7,6 +7,8 @@
 
 同日 GROUP_REQUEST 增加 MARK_READ、readThroughSequence；GroupSummary 增加本人群投递位置 latestSequence/readSequence，详见 [群未读](group-unread-and-file-layout.md)。这不是全群送达或发送方已读回执。
 
+随后新增 ATTACHMENT_REQUEST/RESULT，支持服务器保存的私聊/群聊附件 BEGIN/WRITE/COMMIT/READ/CANCEL；普通会话消息仅保存经过服务器验证后发布的附件引用。字段、权限和事务见 [服务器附件](stored-attachments.md)，三端须同步更新。
+
 ## 已按交接材料实现
 
 - `ChatMessage` 实现 `Serializable`；基类和消息子类显式声明 `serialVersionUID = 1L`。

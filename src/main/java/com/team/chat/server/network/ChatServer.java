@@ -41,6 +41,10 @@ public final class ChatServer implements AutoCloseable {
     private UdpDiscoveryServer discovery;
     private Thread acceptThread;
     private com.team.chat.server.transfer.FileTransferCoordinator fileTransfers;
+    private com.team.chat.server.handler.AttachmentMessageHandler attachments;
+    public void attachAttachments(com.team.chat.server.handler.AttachmentMessageHandler handler){
+        synchronized(lifecycleLock){if(started||closed||attachments!=null)throw new IllegalStateException("Cannot attach attachment storage");attachments=Objects.requireNonNull(handler);}
+    }
 
     /** Attach before start; the server owns the coordinator lifecycle. */
     public void attachFileTransfers(com.team.chat.server.transfer.FileTransferCoordinator coordinator) {
@@ -186,12 +190,12 @@ public final class ChatServer implements AutoCloseable {
         MessageType type = message.getType();
         if (type == MessageType.ERROR) { session.close(); return; } // Never create an ERROR reply loop.
         if (type == MessageType.LOGIN_RESULT || type == MessageType.REGISTER_RESULT || type == MessageType.ONLINE_USERS || type == MessageType.HISTORY_RESULT || type == MessageType.FILE_STATUS || type == MessageType.GROUP_RESULT
-                || type == MessageType.DELIVERY_PUSH || type == MessageType.DELIVERY_SYNC_RESULT || type == MessageType.DELIVERY_ACK_RESULT || type == MessageType.CONTACT_RESULT) {
+                || type == MessageType.DELIVERY_PUSH || type == MessageType.DELIVERY_SYNC_RESULT || type == MessageType.DELIVERY_ACK_RESULT || type == MessageType.CONTACT_RESULT||type==MessageType.ATTACHMENT_RESULT) {
             replyRequestError(session, message, ErrorCode.INVALID_REQUEST);
             return;
         }
         boolean requiresLogin = switch (type) {
-            case CONTACT_REQUEST, DELIVERY_SYNC_REQUEST, DELIVERY_ACK, GROUP_REQUEST, FILE_ABORT, HISTORY_REQUEST, PRIVATE_CHAT, GROUP_CHAT, FILE_REQUEST, FILE_ACCEPT, FILE_REJECT, FILE_DATA, FILE_COMPLETE -> true;
+            case ATTACHMENT_REQUEST,CONTACT_REQUEST, DELIVERY_SYNC_REQUEST, DELIVERY_ACK, GROUP_REQUEST, FILE_ABORT, HISTORY_REQUEST, PRIVATE_CHAT, GROUP_CHAT, FILE_REQUEST, FILE_ACCEPT, FILE_REJECT, FILE_DATA, FILE_COMPLETE -> true;
             default -> false;
         };
         if (requiresLogin && session.username().isEmpty()) {
@@ -222,7 +226,9 @@ public final class ChatServer implements AutoCloseable {
     }
 
     private void replyRequestError(ClientSession session, ChatMessage request, ErrorCode code) {
-        if (request instanceof com.team.chat.common.model.ContactRequestMessage c) {
+        if(request instanceof com.team.chat.common.model.AttachmentRequestMessage a){
+            try{session.send(com.team.chat.common.model.AttachmentResultMessage.failure(a,code,"附件请求未完成："+code.name()));}catch(IOException failure){session.close();}
+        }else if (request instanceof com.team.chat.common.model.ContactRequestMessage c) {
             try {session.send(new com.team.chat.common.model.ContactResultMessage(c.getMessageId(),c.getPeer(),code,
                     "Contact request failed: "+code.name(),java.util.List.of(),java.util.List.of()));}
             catch(IOException | RuntimeException failure){session.close();}
@@ -271,6 +277,7 @@ public final class ChatServer implements AutoCloseable {
 
     private void expireInactiveConnections() {
         if (running) connections.forEach(session -> session.closeIfInactive(inactivityTimeoutNanos));
+        if(running&&attachments!=null)attachments.sweep();
         // serve() observes the closed socket, removes identity and broadcasts the updated roster.
     }
 
@@ -288,6 +295,7 @@ public final class ChatServer implements AutoCloseable {
         sockets.forEach(ChatServer::closeSocket);
         connections.forEach(ClientSession::close);
         if (fileTransfers != null) fileTransfers.close();
+        if(attachments!=null)attachments.close();
         workers.shutdownNow();
         broadcasts.shutdownNow();
         stopped.countDown();

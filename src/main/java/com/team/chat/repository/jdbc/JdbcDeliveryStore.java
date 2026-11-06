@@ -27,12 +27,7 @@ public final class JdbcDeliveryStore implements DeliveryStore {
         if (message == null) throw new IllegalArgumentException("Missing private message");
         DeliveryItem.validatePayload(message.getReceiver(), message);
         try {
-            return transaction(true, connection -> {
-                if (!userExists(connection, message.getSender()) || !userExists(connection, message.getReceiver()))
-                    throw new IllegalArgumentException("Invalid chat account");
-                insertMessage(connection, message, message.getReceiver(), null, message.getContent());
-                return insertDelivery(connection, message.getReceiver(), message);
-            });
+            return transaction(true, connection -> savePrivate(connection,message));
         } catch (GroupPermissionException impossible) {
             throw new IllegalStateException(impossible);
         }
@@ -41,7 +36,17 @@ public final class JdbcDeliveryStore implements DeliveryStore {
     @Override public List<DeliveryItem> saveGroup(GroupMessage message)
             throws DatabaseOperationException, GroupPermissionException {
         validateGroup(message);
-        return transaction(true, connection -> {
+        return transaction(true, connection -> saveGroup(connection,message));
+    }
+
+    /** Caller holds a write transaction; attachment readiness uses this same transaction boundary. */
+    static DeliveryItem savePrivate(Connection connection,PrivateMessage message)throws SQLException{
+        DeliveryItem.validatePayload(message.getReceiver(),message);
+        if(!userExists(connection,message.getSender())||!userExists(connection,message.getReceiver()))throw new IllegalArgumentException("Invalid chat account");
+        insertMessage(connection,message,message.getReceiver(),null,message.getContent());return insertDelivery(connection,message.getReceiver(),message);
+    }
+    static List<DeliveryItem> saveGroup(Connection connection,GroupMessage message)throws SQLException,GroupPermissionException{
+            validateGroup(message);
             List<String> members = new ArrayList<>();
             try (var query = connection.prepareStatement(
                     "SELECT gm.username FROM group_member gm JOIN chat_group g ON g.id = gm.group_id "
@@ -60,7 +65,6 @@ public final class JdbcDeliveryStore implements DeliveryStore {
             for (String member : members)
                 if (!member.equals(message.getSender())) items.add(insertDelivery(connection, member, message));
             return List.copyOf(items);
-        });
     }
 
     @Override public DeliveryPage pending(String username, int limit, long after, long through)

@@ -60,6 +60,7 @@ public final class ChatWindow extends JFrame implements ClientEventListener {
     private GroupChatWindow groupWindow;
     private HistoryWindow historyWindow;
     private FileTransferWindow fileWindow;
+    private com.team.chat.client.file.ClientAttachments attachments;
     private ClientConnectionState connectionState = ClientConnectionState.DISCONNECTED;
     private String currentUser, selected;
     private Runnable afterConnect;
@@ -151,13 +152,12 @@ public final class ChatWindow extends JFrame implements ClientEventListener {
         canvas.place(groupEntry,1070,121,170,54);
         conversationTitle.setForeground(new Color(0x202E64));
         JButton toolbox=ReferenceControls.button("toolbox","工具箱");
-        toolbox.setToolTipText("按账号发起私聊、历史记录、文件传输与账号");
+        toolbox.setToolTipText("按账号发起私聊、历史记录与账号");
         toolbox.addActionListener(e->{
             JPopupMenu menu=new JPopupMenu();
             JMenuItem identity=new JMenuItem((demo?"演示模式 · ":"已登录 · ")+currentUser);identity.setEnabled(false);menu.add(identity);menu.addSeparator();
             JMenuItem privateChat=new JMenuItem("按账号发起私聊");privateChat.addActionListener(a->promptPrivateChat());menu.add(privateChat);
             JMenuItem h=new JMenuItem("查看更早记录（分页）");h.addActionListener(a->openHistory());menu.add(h);
-            JMenuItem f=new JMenuItem("文件传输");f.addActionListener(a->{if(fileWindow!=null)fileWindow.showFor(selected);});menu.add(f);
             menu.addSeparator();
             JMenuItem help=new JMenuItem("使用帮助");help.addActionListener(a->showHelp());menu.add(help);
             if(demo){JMenuItem d=new JMenuItem("模拟断线");d.addActionListener(a->{if(gateway instanceof MockChatGateway m)m.simulateDisconnect();});menu.add(d);}
@@ -174,7 +174,8 @@ public final class ChatWindow extends JFrame implements ClientEventListener {
         JButton emoji=ReferenceControls.button("stickers","");emoji.getAccessibleContext().setAccessibleName("选择表情");
         emoji.setToolTipText("选择表情");emoji.addActionListener(e->stickerComposer.showPicker(emoji));canvas.place(emoji,1168,866,51,53);
         JButton attach=ReferenceControls.button("attach","");attach.getAccessibleContext().setAccessibleName("发送文件");
-        attach.setToolTipText("选择文件发送");attach.addActionListener(e->{if(fileWindow!=null)fileWindow.showFor(selected);});canvas.place(attach,498,866,51,53);
+        attach.setToolTipText("发送附件，对方可稍后下载");attach.addActionListener(e->{if(selected==null)tell("请先选择联系人",true);
+            else AttachmentCards.chooseUpload(this,attachments,new AttachmentTarget(MessageType.PRIVATE_CHAT,selected,0));});canvas.place(attach,498,866,51,53);
         send.setForeground(new Color(0xFFF6EA));send.setHorizontalAlignment(SwingConstants.CENTER);
         send.setToolTipText("Enter 发送 · Shift + Enter 换行");canvas.place(send,1300,853,176,78);
         // Thin separators are actual paint, while the editable text and buttons stay independent.
@@ -271,10 +272,10 @@ public final class ChatWindow extends JFrame implements ClientEventListener {
         String peer=JOptionPane.showInputDialog(this,"联系人账号（也可查询离线联系人）",selected==null?"":selected);
         if(peer==null||peer.isBlank())return;
         if(historyWindow!=null)historyWindow.dispose();
-        historyWindow=new HistoryWindow(this,gateway,currentUser,MessageType.PRIVATE_CHAT,peer.strip(),0,demo);historyWindow.showHistory();
+        historyWindow=new HistoryWindow(this,gateway,currentUser,MessageType.PRIVATE_CHAT,peer.strip(),0,demo,attachments);historyWindow.showHistory();
     }
     private void showHelp(){
-        JOptionPane.showMessageDialog(this,"演示空间用于体验界面，不连接真实服务器。\n真实连接请与伙伴使用同一整合版本。\n\n消息：选择联系人，或用工具箱按账号发起私聊；草稿会随会话保留。\n离线留言：输入对方已注册的完整账号，无需等对方先上线。\n搜索：筛选已有联系人；输入完整账号后按 Enter 也可打开对话。\n群聊：查看我的群、创建群或按群号加入，也可查看成员和退出。\n历史：查看服务器保存的消息，继续加载更早记录。\n文件：对方接受后开始传输，服务器确认后才表示成功。\n\nEnter 发送 · Shift + Enter 换行\n已提交不表示已读；退出登录后本地会话记录会清空。","使用见信",JOptionPane.INFORMATION_MESSAGE);
+        JOptionPane.showMessageDialog(this,"演示空间用于体验界面，不连接真实服务器。\n真实连接请与伙伴使用同一整合版本。\n\n消息：选择联系人，或用工具箱按账号发起私聊；草稿会随会话保留。\n离线留言：输入对方已注册的完整账号，无需等对方先上线。\n搜索：筛选已有联系人；输入完整账号后按 Enter 也可打开对话。\n群聊：点击独立群聊入口，可创建、加入、查看成员和退出。\n历史：查看服务器保存的消息，继续加载更早记录。\n附件：点击聊天旁的回形针上传；服务器保存后，对方可稍后点击卡片下载。\n\nEnter 发送 · Shift + Enter 换行\n已提交不表示已读；退出登录后本地会话记录会清空。","使用见信",JOptionPane.INFORMATION_MESSAGE);
     }
     private void chooseGateway() {
         releaseGateway(); demo=mode.getSelectedIndex()==0; gateway=demo?new MockChatGateway(true):new ChatClient(); gateway.addListener(this);
@@ -287,6 +288,7 @@ public final class ChatWindow extends JFrame implements ClientEventListener {
         if (!demo) {account.setText("");password.setText("");} else {account.setText("visitor");password.setText("demo");}
     }
     private void releaseGateway() {
+        if(attachments!=null){attachments.close();attachments=null;}
         if(deliveryReceiver!=null){deliveryReceiver.close();deliveryReceiver=null;}
         deliveryInbox.clear();deliveryReceipts.clear();serverSaved.clear();knownContacts.clear();conversationRead.clear();groupUnread=false;updateGroupBadge();
         if(gateway!=null)for(var load:contactLoads.values())gateway.cancelContacts(load.request().getMessageId());
@@ -333,7 +335,7 @@ public final class ChatWindow extends JFrame implements ClientEventListener {
         if(next==ClientConnectionState.DISCONNECTED){finishAuth();sendBusy=false;send.setEnabled(false);}
     }
     public void onRegisterResult(ResultMessage result){finishAuth();loginNotice.setText(result.isSuccess()?"注册成功，请点击登录进入空间":result.getMessage());}
-    public void onLoginResult(ResultMessage result){finishAuth();if(!result.isSuccess()){loginNotice.setText(result.getMessage());return;}password.setText("");profileName.setText(currentUser);profileName.setToolTipText(currentUser);groupWindow=new GroupChatWindow(this,gateway,currentUser,demo);fileWindow=new FileTransferWindow(this,gateway,demo);cards.show(root,"main");tell(demo?"演示模式 · 消息不会保存到服务器":"已登录。发送成功仅代表请求已提交，送达状态等待服务端确认。",false);
+    public void onLoginResult(ResultMessage result){finishAuth();if(!result.isSuccess()){loginNotice.setText(result.getMessage());return;}password.setText("");profileName.setText(currentUser);profileName.setToolTipText(currentUser);if(!demo)attachments=new com.team.chat.client.file.ClientAttachments(gateway,currentUser,this::attachmentUpdated);groupWindow=new GroupChatWindow(this,gateway,currentUser,demo,attachments);fileWindow=new FileTransferWindow(this,gateway,demo);cards.show(root,"main");tell(demo?"演示模式 · 消息不会保存到服务器":"已登录。发送成功仅代表请求已提交，送达状态等待服务端确认。",false);
         groupWindow.setUnreadListener(value->{groupUnread=value;updateGroupBadge();});
         if(!demo)requestContacts(null,false);
         if(!demo)deliveryReceiver=new DeliveryReceiver(gateway,currentUser,this::acceptDelivery,groupWindow::applyDeliveryGroups,text->tell(text,false));
@@ -374,12 +376,15 @@ public final class ChatWindow extends JFrame implements ClientEventListener {
         conversationSubtitle.setForeground(connected?new Color(0x819478):MUTED);
     }
     public void onPrivateMessageSent(PrivateMessage message){sendBusy=false;if(message.getReceiver().equals(selected)){stickerComposer.acknowledge(message.getContent());drafts.put(selected,composer.getText());}saveMessage(message);refreshHeading();}
-    public void onPrivateMessage(PrivateMessage message){if(message.getSender().equals(currentUser))serverSaved.add(message.getMessageId());restoredMessages.remove(message.getMessageId());saveMessage(message);}
+    public void onPrivateMessage(PrivateMessage message){if(message.getSender().equals(currentUser)){serverSaved.add(message.getMessageId());if(attachments!=null)AttachmentReference.parse(message.getContent()).ifPresent(attachments::confirmed);}restoredMessages.remove(message.getMessageId());saveMessage(message);}
     public void onDeliveryPush(DeliveryPushMessage message){observeDeliveryProtocol(message);}
     public void onDeliverySyncResult(DeliverySyncResultMessage message){observeDeliveryProtocol(message);}
     public void onDeliveryAckResult(DeliveryAckResultMessage message){observeDeliveryProtocol(message);}
     private void observeDeliveryProtocol(ChatMessage message){if(deliveryReceipts.observe(message))renderMessages();}
     private String deliveryLabel(PrivateMessage message) {
+        var reference=AttachmentReference.parse(message.getContent());
+        if(reference.isPresent()&&attachments!=null){var update=attachments.state(reference.get().id());
+            if(update!=null&&update.upload()&&update.phase()!=com.team.chat.client.file.AttachmentUpdate.Phase.SAVED)return update.phase().label();}
         if(restoredMessages.contains(message.getMessageId()))return "历史记录 · 不代表已读";
         return deliveryReceipts.label(message,serverSaved.contains(message.getMessageId()),demo);
     }
@@ -425,7 +430,7 @@ public final class ChatWindow extends JFrame implements ClientEventListener {
                 JPanel row=clear(new BorderLayout());row.setAlignmentX(0);
                 row.setBorder(new EmptyBorder(0,0,sticker?0:px(16),0));
                 int available=Math.max(px(160),Math.min(px(670),messageScroll.getViewport().getWidth()-px(190)));
-                JComponent bubble=MessageContent.view(m.getContent(),own,available,workspaceScale);
+                JComponent bubble=AttachmentCards.view(m.getContent(),own,available,workspaceScale,attachments,new AttachmentTarget(MessageType.PRIVATE_CHAT,selected,0));
                 bubble.setToolTipText(MessageDates.full(m.getTimestamp())+" · "+(own?deliveryLabel(m):name(m.getSender())));
                 JPanel body=clearColumn();body.add(bubble);
                 if(!sticker){
@@ -461,6 +466,17 @@ public final class ChatWindow extends JFrame implements ClientEventListener {
         if(!groupWindow.isVisible())tell("群 "+message.getGroupId()+" 有新消息，点击群聊入口查看",false);
     }
     public void onFileTransferUpdated(com.team.chat.client.file.FileTransferUpdate update){if(fileWindow!=null)fileWindow.update(update);}
+    private void attachmentUpdated(com.team.chat.client.file.AttachmentUpdate update){
+        if(update.reference()!=null&&update.upload()){
+            if(update.target().type()==MessageType.PRIVATE_CHAT){
+                String peer=update.target().peer();var conversation=history.get(peer);
+                if(conversation==null||!conversation.containsKey(update.reference().id()))saveMessage(new PrivateMessage(update.reference().id(),currentUser,peer,update.reference().token(),update.started(),ProtocolConstants.PROTOCOL_VERSION,"PENDING"));
+            }else if(groupWindow!=null)groupWindow.attachmentUpdated(update);
+        }
+        if(update.target().type()==MessageType.PRIVATE_CHAT&&Objects.equals(selected,update.target().peer()))renderMessages(false);
+        if(groupWindow!=null&&update.target().type()==MessageType.GROUP_CHAT)groupWindow.attachmentsChanged(update.target().groupId());if(historyWindow!=null)historyWindow.attachmentsChanged();
+        tell(update.detail(),update.phase()==com.team.chat.client.file.AttachmentUpdate.Phase.FAILED);
+    }
     public void onFileRequest(FileMessage message){if(fileWindow!=null)fileWindow.showFor(null);tell("收到文件邀请，请在文件传输窗口选择接受或拒绝",false);}
     public void onFileProgress(String id,long done,long total){ }
     public void onError(ResultMessage error){finishAuth();sendBusy=false;refreshHeading();String text=error.getCode()==ErrorCode.UNSUPPORTED_MESSAGE?"服务器尚未接入此功能；可切换演示模式体验界面":error.getMessage();loginNotice.setText(text);tell(text,true);}
@@ -491,7 +507,8 @@ public final class ChatWindow extends JFrame implements ClientEventListener {
                 for(var message:records.values())if(com.team.chat.client.sticker.StickerCatalog.parse(message.getContent()).isEmpty())preview=message;
             }
             boolean isOnline=online.stream().anyMatch(person->person.username().equals(u.username()));
-            String summary=preview==null?(!isOnline?"离线 · 可留言":("BUSY".equals(u.status())?"忙碌 · 稍后回复":"在线 · "+u.username())):com.team.chat.client.sticker.StickerCatalog.summary(preview.getContent()).replace('\n',' ');
+            String summary=preview==null?(!isOnline?"离线 · 可留言":("BUSY".equals(u.status())?"忙碌 · 稍后回复":"在线 · "+u.username())):
+                    AttachmentReference.parse(preview.getContent()).map(ref->"[附件] "+ref.name()).orElse(com.team.chat.client.sticker.StickerCatalog.summary(preview.getContent())).replace('\n',' ');
             if(summary.length()>12)summary=summary.substring(0,12)+"…";
             JLabel snippet=label(summary,12,new Color(0xD8D0E2));snippet.setFont(new Font("SimSun",Font.PLAIN,px(22)));
             snippet.setMaximumSize(new Dimension(Integer.MAX_VALUE,px(31)));text.add(snippet);

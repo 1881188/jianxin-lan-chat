@@ -33,6 +33,8 @@ public final class ChatClient extends AbstractChatGateway {
     private final GroupRequests groupRequests = new GroupRequests();
     private final DeliveryRequests deliveryRequests = new DeliveryRequests();
     private final ContactRequests contactRequests = new ContactRequests();
+    private record AttachmentCall(AttachmentRequestMessage request,CompletableFuture<AttachmentResultMessage> future){}
+    private final Map<String,AttachmentCall> attachmentCalls=new HashMap<>();
     private int queuedDeliveries;
     private volatile ClientFileTransfers files;
 
@@ -109,6 +111,7 @@ public final class ChatClient extends AbstractChatGateway {
         try {
             synchronized (guard) { if (!current(epoch)) { candidate.close(); return; } socket = candidate; }
             candidate.connect(new InetSocketAddress(host, port), timeoutMillis);
+            candidate.setTcpNoDelay(true);
             candidate.setSoTimeout(timeoutMillis);
             ObjectOutputStream out = new ObjectOutputStream(candidate.getOutputStream());
             out.flush();
@@ -155,6 +158,15 @@ public final class ChatClient extends AbstractChatGateway {
                     if (!current(epoch)) return;
                     lastReceivedNanos = System.nanoTime();
                     switch (message.getType()) {
+                        case ATTACHMENT_RESULT -> {
+                            var result=(AttachmentResultMessage)message;var call=attachmentCalls.remove(result.getRequestId());
+                            if(call!=null){
+                                if(call.request().getAction()!=result.getAction()||result.isSuccess()&&!call.request().getReference().equals(result.getReference())){
+                                    var failure=new IOException("附件响应不匹配");call.future().completeExceptionally(failure);throw failure;
+                                }
+                                call.future().complete(result);
+                            }
+                        }
                         case CONTACT_RESULT -> {
                             var result=(ContactResultMessage)message;
                             if(contactRequests.accept(result,username))emit(l->{if(current(epoch))l.onContactResult(result);});
@@ -314,6 +326,18 @@ public final class ChatClient extends AbstractChatGateway {
         }
     }
     public void cancelContacts(String id){synchronized(guard){contactRequests.remove(id);}}
+    public CompletableFuture<AttachmentResultMessage> attachment(AttachmentRequestMessage request){
+        request.validateFields();var future=new CompletableFuture<AttachmentResultMessage>();
+        synchronized(guard){
+            if(closed||state!=ClientConnectionState.AUTHENTICATED)return CompletableFuture.failedFuture(new IOException("请先登录"));
+            if(attachmentCalls.size()>=8||attachmentCalls.containsKey(request.getMessageId()))return CompletableFuture.failedFuture(new IOException("附件请求繁忙"));
+            long epoch=generation;attachmentCalls.put(request.getMessageId(),new AttachmentCall(request,future));
+            deadlines.schedule(()->{synchronized(guard){if(!current(epoch))return;var expired=attachmentCalls.remove(request.getMessageId());
+                if(expired!=null)expired.future().completeExceptionally(new SocketTimeoutException("附件响应超时，结果未确认"));}},15,TimeUnit.SECONDS);
+            enqueue(()->{if(current(epoch))sendNow(request,epoch);});
+        }
+        return future;
+    }
     /** Bound deliveries waiting for EDT too, not just the coordinator's ACK queue. */
     private void emitDelivery(long epoch,java.util.function.Consumer<ClientEventListener> event) {
         if(++queuedDeliveries>200) { disconnect(epoch,new IOException("离线接收队列已满，请重新登录补收"));return; }
@@ -401,6 +425,7 @@ public final class ChatClient extends AbstractChatGateway {
             historyRequests.clear();
             deliveryRequests.clear();queuedDeliveries=0;
             contactRequests.clear();
+            attachmentCalls.values().forEach(call->call.future().completeExceptionally(new IOException("连接中断，附件操作结果未确认")));attachmentCalls.clear();
             for (var request : groupRequests.drain())
                 emit(l -> l.onGroupResult(GroupRequests.failure(request, ErrorCode.NOT_AUTHENTICATED,
                         "连接已断开，操作结果未知；重新登录后刷新确认")));

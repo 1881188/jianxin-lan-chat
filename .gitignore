@@ -16,6 +16,7 @@ out/
 *.sqlite3
 *.sqlite3-*
 data/files/
+data/attachments/
 .env
 .env.*
 !.env.example

@@ -32,6 +32,7 @@ public final class QueuedChatHandler {
             authenticated = new PrivateMessage(request.getMessageId(), actor, request.getReceiver(), request.getContent(),
                     request.getTimestamp(), request.getProtocolVersion(), "PENDING");
             DeliveryItem.validatePayload(request.getReceiver(), authenticated);
+            if(AttachmentReference.parse(authenticated.getContent()).isPresent())throw new IllegalArgumentException("Attachments must be published by verified upload");
         } catch (RuntimeException invalid) { error(session, ErrorCode.INVALID_REQUEST); return; }
         DeliveryItem delivery;
         try { delivery = store.savePrivate(authenticated); }
@@ -49,6 +50,7 @@ public final class QueuedChatHandler {
         GroupMessage authenticated;
         try {
             authenticated = request.withSender(actor);
+            if(AttachmentReference.parse(authenticated.getContent()).isPresent())throw new IllegalArgumentException("Attachments must be published by verified upload");
             if (authenticated.getContent().isBlank() || authenticated.getContent().length() > 4000
                     || authenticated.getTimestamp() < 0 || authenticated.getProtocolVersion() != ProtocolConstants.PROTOCOL_VERSION)
                 throw new IllegalArgumentException("Invalid group text");

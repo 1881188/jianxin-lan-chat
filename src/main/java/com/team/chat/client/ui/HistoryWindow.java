@@ -14,6 +14,7 @@ import static com.team.chat.client.ui.ChatTheme.*;
 /** Read-only conversation timeline with correlated, cancellable pagination on EDT. */
 final class HistoryWindow extends JDialog implements ClientEventListener {
     private final ChatGateway gateway;
+    private final com.team.chat.client.file.ClientAttachments attachments;
     private final String self, peer;
     private final MessageType type;
     private final long group;
@@ -28,8 +29,11 @@ final class HistoryWindow extends JDialog implements ClientEventListener {
     private HistoryCursor cursor;
     private boolean loaded, hasMore = true, connected = true, released;
     HistoryWindow(Window owner, ChatGateway gateway, String self, MessageType type, String peer, long group, boolean demo) {
+        this(owner,gateway,self,type,peer,group,demo,null);
+    }
+    HistoryWindow(Window owner,ChatGateway gateway,String self,MessageType type,String peer,long group,boolean demo,com.team.chat.client.file.ClientAttachments attachments){
         super(owner, "见信 · 历史消息", ModalityType.MODELESS);
-        this.gateway = gateway; this.self = self; this.type = type; this.peer = peer; this.group = group;
+        this.gateway = gateway; this.self = self; this.type = type; this.peer = peer; this.group = group;this.attachments=attachments;
         timeline = new HistoryTimeline(self, type, peer, group);
         setDefaultCloseOperation(DISPOSE_ON_CLOSE); setSize(780, 700); setMinimumSize(new Dimension(650, 550)); setLocationRelativeTo(owner);
         JPanel root = PostalArt.scene(new BorderLayout(0,14),false);root.setBorder(new EmptyBorder(46,18,18,18));
@@ -42,13 +46,29 @@ final class HistoryWindow extends JDialog implements ClientEventListener {
             JPanel cell = vertical(SURFACE); cell.setBorder(new EmptyBorder(8, 6, 14, 6));
             String time = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss").format(Instant.ofEpochMilli(entry.timestamp()).atZone(ZoneId.systemDefault()));
             cell.add(label((self.equals(entry.sender()) ? "我" : entry.sender()) + "   " + time, 12, MUTED)); gap(cell, 7);
-            cell.add(MessageContent.view(entry.content(),self.equals(entry.sender()),Math.max(460,pane.getViewport().getWidth()-65)));
+            cell.add(AttachmentCards.view(entry.content(),self.equals(entry.sender()),Math.max(460,pane.getViewport().getWidth()-65),.75,attachments,new AttachmentTarget(type,peer,group)));
             return cell;
         });
         root.add(pane); JPanel footer = card(new BorderLayout(15, 0), SURFACE); footer.setBorder(new EmptyBorder(16, 26, 18, 26));
         footer.add(status); footer.add(count, BorderLayout.EAST); root.add(footer, BorderLayout.SOUTH); setContentPane(root);
         earlier.addActionListener(e -> load()); gateway.addListener(this);
+        list.setToolTipText("点击历史附件卡片，或选中附件后按 Enter 下载");
+        list.addMouseListener(new java.awt.event.MouseAdapter(){public void mouseClicked(java.awt.event.MouseEvent e){
+            int index=list.locationToIndex(e.getPoint());if(e.getClickCount()==1&&index>=0&&list.getCellBounds(index,index).contains(e.getPoint()))downloadAt(index);
+        }});
+        list.getInputMap().put(KeyStroke.getKeyStroke(java.awt.event.KeyEvent.VK_ENTER,0),"download-attachment");
+        list.getActionMap().put("download-attachment",new AbstractAction(){public void actionPerformed(java.awt.event.ActionEvent e){downloadAt(list.getSelectedIndex());}});
     }
+    private void downloadAt(int index){
+        if(index<0||attachments==null||!connected)return;
+        AttachmentReference.parse(rows.get(index).content()).ifPresent(ref->{
+            var state=attachments.state(ref.id());
+            if(attachments.active(ref.id())&&state!=null&&state.phase().active()){attachments.cancel();return;}
+            if(state!=null&&state.upload()&&(state.phase()==com.team.chat.client.file.AttachmentUpdate.Phase.FAILED||state.phase()==com.team.chat.client.file.AttachmentUpdate.Phase.CANCELLED))return;
+            AttachmentCards.chooseDownload(this,attachments,new AttachmentTarget(type,peer,group),ref);
+        });
+    }
+    void attachmentsChanged(){list.repaint();}
     void showHistory() { setVisible(true); toFront(); if (!loaded && pending == null) load(); }
     private void load() {
         if (!connected || pending != null || (loaded && !hasMore) || timeline.remaining() == 0) return;

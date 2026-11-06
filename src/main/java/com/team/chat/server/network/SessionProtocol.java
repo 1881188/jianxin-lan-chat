@@ -11,6 +11,7 @@ import java.util.UUID;
 /** Transport validation only. Business rules and authentication belong to handlers/services. */
 final class SessionProtocol {
     private static final Set<Class<?>> ALLOWED = Set.of(
+            AttachmentRequestMessage.class,AttachmentResultMessage.class,AttachmentReference.class,AttachmentTarget.class,AttachmentAction.class,
             ContactRequestMessage.class, ContactResultMessage.class,
             DeliveryItem.class, DeliveryPushMessage.class, DeliverySyncRequestMessage.class,
             DeliverySyncResultMessage.class, DeliveryAckMessage.class, DeliveryAckResultMessage.class, long[].class,
@@ -39,6 +40,8 @@ final class SessionProtocol {
             UUID.fromString(message.getMessageId());
             require(message.getType() != null && message.getSender() != null, "Missing envelope fields");
             Class<?> expected = switch (message.getType()) {
+                case ATTACHMENT_REQUEST -> AttachmentRequestMessage.class;
+                case ATTACHMENT_RESULT -> AttachmentResultMessage.class;
                 case CONTACT_REQUEST -> ContactRequestMessage.class;
                 case CONTACT_RESULT -> ContactResultMessage.class;
                 case DELIVERY_PUSH -> DeliveryPushMessage.class;
@@ -62,7 +65,9 @@ final class SessionProtocol {
                 case HEARTBEAT, LOGOUT -> SystemMessage.class;
             };
             require(message.getClass() == expected, "Message class/type mismatch");
-            if (message instanceof ContactRequestMessage c) { c.validateFields();
+            if(message instanceof AttachmentRequestMessage a){a.validateFields();
+            }else if(message instanceof AttachmentResultMessage a){a.validateFields();
+            }else if (message instanceof ContactRequestMessage c) { c.validateFields();
             } else if (message instanceof ContactResultMessage c) { c.validateFields();
             } else if (message instanceof DeliveryPushMessage d) { d.validateFields();
             } else if (message instanceof DeliverySyncRequestMessage d) { d.validateFields();

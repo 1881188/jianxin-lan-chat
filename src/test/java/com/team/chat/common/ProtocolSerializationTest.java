@@ -52,6 +52,11 @@ class ProtocolSerializationTest {
                 ack, new DeliveryAckResultMessage(ack.getMessageId(), ErrorCode.OK, "ok", new long[]{1})));
         var contact=new ContactRequestMessage("alice","bob");messages.add(contact);
         messages.add(new ContactResultMessage(contact.getMessageId(),"bob",ErrorCode.OK,"ok",List.of(new UserSummary("bob","小红","OFFLINE")),List.of()));
+        var reference=new AttachmentReference(UUID.randomUUID().toString(),"附件.txt",1,"a".repeat(64));
+        for(var action:AttachmentAction.values()){
+            var request=new AttachmentRequestMessage("alice",action,new AttachmentTarget(MessageType.PRIVATE_CHAT,"bob",0),reference,action==AttachmentAction.COMMIT?1:0,action==AttachmentAction.WRITE?new byte[]{1}:new byte[0]);
+            messages.add(request);messages.add(AttachmentResultMessage.failure(request,ErrorCode.INVALID_REQUEST,"denied"));
+        }
         return messages.stream();
     }
 
