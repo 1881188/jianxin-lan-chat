@@ -28,6 +28,8 @@ public final class ServerApplication {
         var authentication = new LoginMessageHandler(users, sessions, server::requestOnlineUsersBroadcast);
         router.register(MessageType.REGISTER, RegisterMessage.class, authentication::register);
         router.register(MessageType.LOGIN, LoginMessage.class, authentication::login);
+        router.register(MessageType.CONTACT_REQUEST, ContactRequestMessage.class,
+                new ContactMessageHandler(sessions,new com.team.chat.repository.jdbc.JdbcContactDirectory(database)));
         var deliveries = new com.team.chat.repository.jdbc.JdbcDeliveryStore(database);
         new QueuedChatHandler(sessions, deliveries).register(router);
         new DeliveryRequestHandler(sessions, deliveries).register(router);

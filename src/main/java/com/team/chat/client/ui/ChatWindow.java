@@ -46,6 +46,12 @@ public final class ChatWindow extends JFrame implements ClientEventListener {
     private final DeliveryReceiptState deliveryReceipts=new DeliveryReceiptState();
     private final Set<String> serverSaved=new HashSet<>();
     private final Map<String,UserSummary> knownContacts=new LinkedHashMap<>();
+    private record ContactLoad(ContactRequestMessage request,boolean open){}
+    private final Map<String,ContactLoad> contactLoads=new HashMap<>();
+    private final Set<String> restoredMessages=new HashSet<>(),historyLoaded=new HashSet<>();
+    private final Set<String> profilesLoaded=new HashSet<>();
+    private HistoryRequestMessage recentHistoryRequest;
+    private boolean contactsLoading;
     private final Map<String, Integer> unread = new HashMap<>();
     private final Map<String, String> drafts = new HashMap<>();
     private List<UserSummary> online = List.of();
@@ -202,10 +208,51 @@ public final class ChatWindow extends JFrame implements ClientEventListener {
     private void openPrivateChat(String username){
         if(connectionState!=ClientConnectionState.AUTHENTICATED){tell("请先登录",true);return;}
         try{
-            var target=PrivateChatTargets.open(username,currentUser,online,knownContacts);
-            search.setText("");filterUsers();userList.setSelectedValue(target,true);select(target.username());
-            composer.requestFocusInWindow();tell("已打开与 "+name(target.username())+" 的对话，离线时也可以留言",false);
+            String peer=PrivateChatTargets.normalize(username,currentUser);
+            if(demo){PrivateChatTargets.open(peer,currentUser,online,knownContacts);showPrivateTarget(peer);}
+            else requestContacts(peer,true);
         }catch(IllegalArgumentException invalid){tell(invalid.getMessage(),true);}
+    }
+    private void showPrivateTarget(String peer){
+        search.setText("");filterUsers();userList.setSelectedValue(knownContacts.get(peer),true);select(peer);
+        composer.requestFocusInWindow();tell("已打开与 "+name(peer)+" 的对话，离线时也可以留言",false);
+    }
+    private void requestContacts(String peer,boolean open){
+        for(var pending:contactLoads.values())if(Objects.equals(peer,pending.request().getPeer())){
+            if(open)contactLoads.put(pending.request().getMessageId(),new ContactLoad(pending.request(),true));return;
+        }
+        if(contactLoads.size()>=8)return;
+        var request=new ContactRequestMessage(currentUser,peer);contactLoads.put(request.getMessageId(),new ContactLoad(request,open));
+        try{gateway.requestContacts(request);}catch(RuntimeException unavailable){
+            contactLoads.remove(request.getMessageId());if(peer==null)contactsLoading=false;
+            tell("联系人和最近会话暂未加载，请确认客户端与服务器均已更新",true);
+        }
+    }
+    public void onContactResult(ContactResultMessage result){
+        var pending=contactLoads.remove(result.getRequestId());if(pending==null)return;
+        if(pending.request().getPeer()==null)contactsLoading=false;
+        if(!result.isSuccess()){tell(result.getMessage(),true);return;}
+        for(var contact:result.getContacts()){knownContacts.put(contact.username(),contact);profilesLoaded.add(contact.username());}
+        RecentPrivateMessages.merge(currentUser,history,restoredMessages,result.getMessages());
+        if(result.getPeer()!=null)historyLoaded.add(result.getPeer());
+        filterUsers();refreshHeading();
+        if(pending.open())showPrivateTarget(result.getPeer());
+        else if(selected==null&&!result.getMessages().isEmpty()){
+            var entry=result.getMessages().get(0);showPrivateTarget(currentUser.equals(entry.sender())?entry.receiver():entry.sender());
+        }else if(selected==null&&!people.isEmpty())userList.setSelectedIndex(0);
+        else if(selected!=null)renderMessages();
+    }
+    private void loadRecentMessages(String peer){
+        if(demo||historyLoaded.contains(peer)||connectionState!=ClientConnectionState.AUTHENTICATED)return;
+        if(recentHistoryRequest!=null){if(peer.equals(recentHistoryRequest.getPeerUsername()))return;gateway.cancelHistory(recentHistoryRequest.getMessageId());}
+        recentHistoryRequest=new HistoryRequestMessage(currentUser,MessageType.PRIVATE_CHAT,peer,0,30,null);
+        try{gateway.requestHistory(recentHistoryRequest);}catch(RuntimeException unavailable){recentHistoryRequest=null;}
+    }
+    public void onHistoryResult(HistoryResultMessage result){
+        if(recentHistoryRequest==null||!recentHistoryRequest.getMessageId().equals(result.getRequestId()))return;
+        recentHistoryRequest=null;if(!result.isSuccess()){tell(result.getMessage(),true);return;}
+        historyLoaded.add(result.getPeerUsername());RecentPrivateMessages.merge(currentUser,history,restoredMessages,result.getEntries());
+        filterUsers();if(Objects.equals(selected,result.getPeerUsername()))renderMessages();
     }
     private void openHistory(){
         if(connectionState!=ClientConnectionState.AUTHENTICATED){tell("请先重新登录",true);return;}
@@ -230,6 +277,9 @@ public final class ChatWindow extends JFrame implements ClientEventListener {
     private void releaseGateway() {
         if(deliveryReceiver!=null){deliveryReceiver.close();deliveryReceiver=null;}
         deliveryInbox.clear();deliveryReceipts.clear();serverSaved.clear();knownContacts.clear();
+        if(gateway!=null){for(var load:contactLoads.values())gateway.cancelContacts(load.request().getMessageId());
+            if(recentHistoryRequest!=null)gateway.cancelHistory(recentHistoryRequest.getMessageId());}
+        contactLoads.clear();recentHistoryRequest=null;contactsLoading=false;restoredMessages.clear();historyLoaded.clear();profilesLoaded.clear();
         if(fileWindow!=null){fileWindow.dispose();fileWindow=null;}
         if(historyWindow!=null){historyWindow.dispose();historyWindow=null;}
         if(groupWindow!=null){groupWindow.dispose();groupWindow=null;}
@@ -273,17 +323,18 @@ public final class ChatWindow extends JFrame implements ClientEventListener {
     }
     public void onRegisterResult(ResultMessage result){finishAuth();loginNotice.setText(result.isSuccess()?"注册成功，请点击登录进入空间":result.getMessage());}
     public void onLoginResult(ResultMessage result){finishAuth();if(!result.isSuccess()){loginNotice.setText(result.getMessage());return;}password.setText("");profileName.setText(currentUser);profileName.setToolTipText(currentUser);groupWindow=new GroupChatWindow(this,gateway,currentUser,demo);fileWindow=new FileTransferWindow(this,gateway,demo);cards.show(root,"main");tell(demo?"演示模式 · 消息不会保存到服务器":"已登录。发送成功仅代表请求已提交，送达状态等待服务端确认。",false);
+        if(!demo){contactsLoading=true;requestContacts(null,false);}
         if(!demo)deliveryReceiver=new DeliveryReceiver(gateway,currentUser,this::acceptDelivery,groupWindow::applyDeliveryGroups,text->tell(text,false));
     }
     private boolean acceptDelivery(DeliveryItem item) {
         if(connectionState!=ClientConnectionState.AUTHENTICATED||!item.recipient().equals(currentUser))return false;
         if(item.message() instanceof GroupMessage group&&(groupWindow==null||!groupWindow.permitsDelivery(group.getGroupId())))return false;
         return deliveryInbox.receive(item,message->{
-            if(message instanceof PrivateMessage privateMessage){saveMessage(privateMessage);return true;}
+            if(message instanceof PrivateMessage privateMessage){saveMessage(privateMessage,true);return true;}
             return groupWindow.acceptDelivery((GroupMessage)message);
         });
     }
-    public void onOnlineUsersChanged(List<UserSummary> users){online=List.copyOf(users);filterUsers();if(selected==null&&!people.isEmpty())userList.setSelectedIndex(0);refreshHeading();}
+    public void onOnlineUsersChanged(List<UserSummary> users){online=List.copyOf(users);users.forEach(user->profilesLoaded.add(user.username()));filterUsers();if(!contactsLoading&&selected==null&&!people.isEmpty())userList.setSelectedIndex(0);refreshHeading();}
     private void filterUsers(){
         String term=search.getText().strip().toLowerCase(Locale.ROOT);String keep=selected;people.clear();
         for(var u:online)knownContacts.put(u.username(),u);
@@ -292,7 +343,7 @@ public final class ChatWindow extends JFrame implements ClientEventListener {
         countLabel.setText("在线伙伴  "+online.stream().filter(u->!u.username().equals(currentUser)).count());
         for(int i=0;i<people.size();i++)if(people.get(i).username().equals(keep)){userList.setSelectedIndex(i);break;}
     }
-    private void select(String user){if(java.util.Objects.equals(selected,user))return;stickerComposer.clearSticker();if(selected!=null)drafts.put(selected,composer.getText());selected=user;unread.remove(user);composer.setText(drafts.getOrDefault(user,""));refreshHeading();renderMessages();userList.repaint();}
+    private void select(String user){if(java.util.Objects.equals(selected,user))return;stickerComposer.clearSticker();if(selected!=null)drafts.put(selected,composer.getText());selected=user;unread.remove(user);composer.setText(drafts.getOrDefault(user,""));refreshHeading();renderMessages();userList.repaint();if(user!=null)loadRecentMessages(user);}
     private String name(String user){var known=knownContacts.get(user);return known==null?user:known.nickname();}
     private void refreshHeading(){
         boolean available=selected!=null&&online.stream().anyMatch(u->u.username().equals(selected));
@@ -301,27 +352,33 @@ public final class ChatWindow extends JFrame implements ClientEventListener {
         conversationTitle.setText(selected==null?"选择一位伙伴":name(selected));
         conversationTitle.setToolTipText(selected==null?"":selected+" · 私人对话");
         boolean connected=available&&connectionState==ClientConnectionState.AUTHENTICATED;
-        conversationSubtitle.setText(selected==null?"来信，见字如面":(connected?"● 在线":"● 离线"));
+        conversationSubtitle.setText(selected==null?"来信，见字如面":(connected?"● 在线":"● 离线")+" · "+selected);
         conversationSubtitle.setForeground(connected?new Color(0x819478):MUTED);
     }
     public void onPrivateMessageSent(PrivateMessage message){sendBusy=false;if(message.getReceiver().equals(selected)){stickerComposer.acknowledge(message.getContent());drafts.put(selected,composer.getText());}saveMessage(message);refreshHeading();}
-    public void onPrivateMessage(PrivateMessage message){if(message.getSender().equals(currentUser))serverSaved.add(message.getMessageId());saveMessage(message);}
+    public void onPrivateMessage(PrivateMessage message){if(message.getSender().equals(currentUser))serverSaved.add(message.getMessageId());restoredMessages.remove(message.getMessageId());saveMessage(message);}
     public void onDeliveryPush(DeliveryPushMessage message){observeDeliveryProtocol(message);}
     public void onDeliverySyncResult(DeliverySyncResultMessage message){observeDeliveryProtocol(message);}
     public void onDeliveryAckResult(DeliveryAckResultMessage message){observeDeliveryProtocol(message);}
     private void observeDeliveryProtocol(ChatMessage message){if(deliveryReceipts.observe(message))renderMessages();}
     private String deliveryLabel(PrivateMessage message) {
+        if(restoredMessages.contains(message.getMessageId()))return "历史记录 · 不代表已读";
         return deliveryReceipts.label(message,serverSaved.contains(message.getMessageId()),demo);
     }
     private void saveMessage(PrivateMessage message){
+        saveMessage(message,false);
+    }
+    private void saveMessage(PrivateMessage message,boolean delivery){
         boolean outgoing=message.getSender().equals(currentUser);String peer=outgoing?message.getReceiver():message.getSender();
         var conversation=history.computeIfAbsent(peer,k->new LinkedHashMap<>());boolean fresh=!conversation.containsKey(message.getMessageId());
         PrivateMessage previous=conversation.get(message.getMessageId());
         if(previous==null||!"DELIVERED".equals(previous.getDeliveryStatus())||!"PENDING".equals(message.getDeliveryStatus()))conversation.put(message.getMessageId(),message);
         if(conversation.size()>500)conversation.remove(conversation.keySet().iterator().next());
         boolean sample=gateway instanceof MockChatGateway mock&&mock.isSampleMessage(message.getMessageId());
-        if(!outgoing&&fresh&&!peer.equals(selected)&&!sample)unread.merge(peer,1,Integer::sum);
+        if(!outgoing&&(fresh||delivery)&&!peer.equals(selected)&&!sample)unread.merge(peer,1,Integer::sum);
         if(peer.equals(selected))renderMessages();filterUsers();userList.repaint();
+        if(!demo&&!profilesLoaded.contains(peer))requestContacts(peer,false);
+        if(selected==null&&!outgoing){userList.setSelectedValue(knownContacts.get(peer),true);select(peer);}
     }
 
     private void renderMessages(){renderMessages(true);}

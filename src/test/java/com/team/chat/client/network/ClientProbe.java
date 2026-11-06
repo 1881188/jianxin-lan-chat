@@ -7,6 +7,7 @@ import javax.swing.SwingUtilities;
 import static org.junit.jupiter.api.Assertions.*;
 
 final class ClientProbe implements ClientEventListener {
+    public void onContactResult(ContactResultMessage result){add("contacts",result);}
     public void onDeliveryPush(DeliveryPushMessage m){add("delivery-push",m);}
     public void onDeliverySyncResult(DeliverySyncResultMessage m){add("delivery-sync",m);}
     public void onDeliveryAckResult(DeliveryAckResultMessage m){add("delivery-ack",m);}

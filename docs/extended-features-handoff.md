@@ -4,6 +4,8 @@
 
 截至 2026-11-06，动态群管理已完成三方正式整合与多机界面增量验收，离线投递已正式接线并通过用户本机双客户端私聊/群聊补收验收，见 [离线实测](offline-delivery-integration.md)。自动重连尚未实现；下文初始分工保留为阶段记录，不表示前两项仍待开发。用户希望精简重复测试：保留原验收结果，新功能只做有针对性的增量检查；代码整合时运行自动回归，交付包另做启动检查。
 
+后续修复：按账号首次发起已由用户反馈可发送；最新统一版新增只读 CONTACT_REQUEST / CONTACT_RESULT，以恢复离线昵称、最近会话和主聊天区记录，完整构建 427 项通过。B 无新表/DeliveryStore 接口工作，C 后续继承本次公共协议；新一轮服务器与客户端须同步更新，详见 [昵称与会话恢复](contact-conversations.md)。
+
 阶段二已发布 [离线投递精确契约](offline-delivery-contract.md)：common 五种 wire 消息、DeliveryItem、DeliveryStore/DeliveryPage 与 A 两处理器已交付。B 现在按该接口实现 JDBC 事务及群变更清理，C 实现有界分页、模型接纳后确认和去重。正式入口尚未切换，自动重连另行交付；下文“尚未提供确认 DTO”的描述仅保留为初始规划历史，以该精确契约为准。
 
 阶段二后续：C 的 5830064 已整合并补齐旧服务器 DELIVERED 状态文案兼容修复，见 [A/C 整合记录](client-offline-integration.md)。目前等待 B 的实际 JDBC 离线实现，公共字段和 B 四方法不变；正式离线闭环尚未启用。

@@ -32,6 +32,7 @@ public final class ChatClient extends AbstractChatGateway {
     private final HistoryRequests historyRequests = new HistoryRequests();
     private final GroupRequests groupRequests = new GroupRequests();
     private final DeliveryRequests deliveryRequests = new DeliveryRequests();
+    private final ContactRequests contactRequests = new ContactRequests();
     private int queuedDeliveries;
     private volatile ClientFileTransfers files;
 
@@ -154,6 +155,10 @@ public final class ChatClient extends AbstractChatGateway {
                     if (!current(epoch)) return;
                     lastReceivedNanos = System.nanoTime();
                     switch (message.getType()) {
+                        case CONTACT_RESULT -> {
+                            var result=(ContactResultMessage)message;
+                            if(contactRequests.accept(result,username))emit(l->{if(current(epoch))l.onContactResult(result);});
+                        }
                         case REGISTER_RESULT -> { pendingAuth = false; emit(l -> l.onRegisterResult((ResultMessage) message)); }
                         case LOGIN_RESULT -> {
                             var result = (ResultMessage) message;
@@ -294,6 +299,21 @@ public final class ChatClient extends AbstractChatGateway {
         }
     }
     public void cancelGroup(String id) { groupRequests.remove(id); }
+    public void requestContacts(ContactRequestMessage request){
+        request.validateFields();
+        synchronized(guard){
+            if(closed||state!=ClientConnectionState.AUTHENTICATED)throw new IllegalStateException("请先登录");
+            if(!contactRequests.add(request))throw new IllegalStateException("联系人查询繁忙，请稍后重试");
+            long epoch=generation;
+            deadlines.schedule(()->{synchronized(guard){
+                if(!current(epoch))return;var expired=contactRequests.remove(request.getMessageId());if(expired==null)return;
+                var failure=ContactRequests.failure(expired,ErrorCode.INTERNAL_ERROR,"联系人或会话加载超时，请稍后重试");
+                emit(l->{if(current(epoch))l.onContactResult(failure);});
+            }},15,TimeUnit.SECONDS);
+            enqueue(()->{synchronized(guard){if(!current(epoch))return;}sendNow(request,epoch);});
+        }
+    }
+    public void cancelContacts(String id){synchronized(guard){contactRequests.remove(id);}}
     /** Bound deliveries waiting for EDT too, not just the coordinator's ACK queue. */
     private void emitDelivery(long epoch,java.util.function.Consumer<ClientEventListener> event) {
         if(++queuedDeliveries>200) { disconnect(epoch,new IOException("离线接收队列已满，请重新登录补收"));return; }
@@ -380,6 +400,7 @@ public final class ChatClient extends AbstractChatGateway {
             heartbeatTask = null; heartbeatQueued = false;
             historyRequests.clear();
             deliveryRequests.clear();queuedDeliveries=0;
+            contactRequests.clear();
             for (var request : groupRequests.drain())
                 emit(l -> l.onGroupResult(GroupRequests.failure(request, ErrorCode.NOT_AUTHENTICATED,
                         "连接已断开，操作结果未知；重新登录后刷新确认")));

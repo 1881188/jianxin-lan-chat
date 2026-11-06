@@ -1,0 +1,76 @@
+package com.team.chat.client.network;
+
+import com.team.chat.common.model.*;
+import com.team.chat.common.protocol.*;
+import com.team.chat.database.DatabaseManager;
+import com.team.chat.repository.jdbc.*;
+import com.team.chat.server.ServerApplication;
+import com.team.chat.server.network.ChatServer;
+import com.team.chat.service.*;
+import java.io.*;
+import java.net.*;
+import java.nio.file.Path;
+import java.util.*;
+import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.*;
+import org.junit.jupiter.api.io.TempDir;
+import static org.junit.jupiter.api.Assertions.*;
+
+@Timeout(25)
+class ProductionContactTest {
+    @TempDir Path directory;DatabaseManager db;ChatServer server;
+    @BeforeEach void start()throws Exception{
+        db=new DatabaseManager(directory.resolve("profile-production.db"));server=ServerApplication.create(db,InetAddress.getLoopbackAddress(),0,0);
+        var users=new UserService(new JdbcUserRepository(db),new PasswordHasher());
+        users.register("alice","test-only","小明");users.register("bob","test-only","小红");users.register("carol","test-only","小绿");server.start();
+    }
+    @AfterEach void stop()throws Exception{server.close();assertTrue(server.awaitTermination(5,TimeUnit.SECONDS));}
+    ClientProbe login(ChatClient client)throws Exception{
+        var probe=new ClientProbe();client.addListener(probe);client.connect("127.0.0.1",server.tcpPort());probe.awaitState(ClientConnectionState.CONNECTED);
+        client.login("alice","test-only");assertTrue(((ResultMessage)probe.await("login").value()).isSuccess());return probe;
+    }
+    ContactResultMessage query(ChatClient client,ClientProbe probe,String peer)throws Exception{
+        var request=new ContactRequestMessage("forged-bob",peer);client.requestContacts(request);
+        var result=(ContactResultMessage)probe.await("contacts").value();assertEquals(request.getMessageId(),result.getRequestId());return result;
+    }
+    @Test void exactOfflineLookupReturnsRealNicknameWithoutPeerEverLoggingIn()throws Exception{
+        try(var alice=new ChatClient()){
+            var probe=login(alice);var result=query(alice,probe,"bob");assertTrue(result.isSuccess());
+            assertEquals(List.of(new UserSummary("bob","小红","OFFLINE")),result.getContacts());assertTrue(result.getMessages().isEmpty());
+            var missing=query(alice,probe,"missing");assertEquals(ErrorCode.INVALID_REQUEST,missing.getCode());assertTrue(missing.getContacts().isEmpty());
+            assertTrue(new JdbcMessageRepository(db).findAll().isEmpty());
+        }
+    }
+    @Test void alreadyAcknowledgedConversationFromOfflineSenderRestoresWithoutRequeueOrNewConfirmation()throws Exception{
+        var store=new JdbcDeliveryStore(db);var item=store.savePrivate(new PrivateMessage("bob","alice","不用查历史才能看到"));
+        store.acknowledge("alice",new long[]{item.sequence()});
+        try(var alice=new ChatClient()){
+            var probe=login(alice);var list=query(alice,probe,null);assertTrue(list.isSuccess());
+            assertEquals("小红",list.getContacts().get(0).nickname());assertEquals("OFFLINE",list.getContacts().get(0).status());
+            assertEquals(item.message().getMessageId(),list.getMessages().get(0).messageId());
+            assertEquals(item.message().getMessageId(),query(alice,probe,"bob").getMessages().get(0).messageId());
+            assertTrue(store.pending("alice",30,0,0).items().isEmpty());
+            assertTrue(new JdbcMessageRepository(db).findById(item.message().getMessageId()).orElseThrow().delivered());
+        }
+    }
+    @Test void forgedSenderCannotReadOtherPairsAndConversationOpenIsCappedAtThirty()throws Exception{
+        var records=new JdbcMessageRepository(db);
+        for(int i=1;i<=36;i++)records.save(new MessageRecord(String.format("00000000-0000-0000-0000-%012d",i),"bob","alice",null,"PRIVATE_CHAT","own "+i,i,false));
+        records.save(new MessageRecord(UUID.randomUUID().toString(),"bob","carol",null,"PRIVATE_CHAT","foreign secret",100,false));
+        try(var alice=new ChatClient()){
+            var probe=login(alice);var list=query(alice,probe,null);assertEquals(1,list.getContacts().size());assertEquals("bob",list.getContacts().get(0).username());
+            var opened=query(alice,probe,"bob");assertEquals(30,opened.getMessages().size());
+            assertEquals("own 7",opened.getMessages().get(0).content());assertEquals("own 36",opened.getMessages().get(29).content());
+            assertTrue(query(alice,probe,"carol").getMessages().isEmpty());
+        }
+    }
+    @Test void anonymousContactRequestAndForgedServerResponseAreRejectedOnRealTransport()throws Exception{
+        try(var socket=new Socket(InetAddress.getLoopbackAddress(),server.tcpPort());var output=new ObjectOutputStream(socket.getOutputStream())){
+            socket.setSoTimeout(3000);output.flush();var input=new ObjectInputStream(socket.getInputStream());
+            var request=new ContactRequestMessage("alice","bob");output.writeObject(request);output.flush();
+            var result=(ContactResultMessage)input.readObject();assertEquals(ErrorCode.NOT_AUTHENTICATED,result.getCode());assertEquals(request.getMessageId(),result.getRequestId());
+            output.writeObject(new ContactResultMessage(request.getMessageId(),"bob",ErrorCode.OK,"forged",List.of(new UserSummary("bob","小红","OFFLINE")),List.of()));output.flush();
+            assertEquals(ErrorCode.INVALID_REQUEST,((ResultMessage)input.readObject()).getCode());
+        }
+    }
+}

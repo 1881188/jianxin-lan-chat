@@ -3,6 +3,8 @@
 依据三人接口总表及成员 A/B/C 交接说明建立。所有模块引用 `com.team.chat.common`；禁止复制同名协议类。
 本次是空仓库的初始契约草案，须在团队交接时确认后作为公共基线。
 
+本页保留初始协议记录。2026-11-06 新增 CONTACT_REQUEST / CONTACT_RESULT 用于认证后的真实昵称与本人最近私聊恢复，字段、身份和只读约束见 [昵称与会话恢复](contact-conversations.md)。沿用版本 1，但新增枚举需要服务器、客户端同步更新；不代表新旧二进制可混用。
+
 ## 已按交接材料实现
 
 - `ChatMessage` 实现 `Serializable`；基类和消息子类显式声明 `serialVersionUID = 1L`。

@@ -50,6 +50,8 @@ class ProtocolSerializationTest {
         messages.addAll(List.of(new DeliveryPushMessage(delivery), sync,
                 new DeliverySyncResultMessage(sync.getMessageId(), ErrorCode.OK, "ok", 0, 1, 1, List.of(delivery), false),
                 ack, new DeliveryAckResultMessage(ack.getMessageId(), ErrorCode.OK, "ok", new long[]{1})));
+        var contact=new ContactRequestMessage("alice","bob");messages.add(contact);
+        messages.add(new ContactResultMessage(contact.getMessageId(),"bob",ErrorCode.OK,"ok",List.of(new UserSummary("bob","小红","OFFLINE")),List.of()));
         return messages.stream();
     }
 

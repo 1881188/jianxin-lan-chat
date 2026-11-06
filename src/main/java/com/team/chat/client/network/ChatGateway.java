@@ -8,6 +8,8 @@ import java.nio.file.Path;
  * 业务结果通过 {@link ClientEventListener} 在 EDT 中异步通知。
  */
 public interface ChatGateway extends AutoCloseable {
+    default void requestContacts(com.team.chat.common.model.ContactRequestMessage request){throw new UnsupportedOperationException("联系人资料尚未接线");}
+    default void cancelContacts(String requestId){}
     default void requestDeliverySync(com.team.chat.common.model.DeliverySyncRequestMessage request) { throw new UnsupportedOperationException("离线投递尚未接线"); }
     default void acknowledgeDelivery(com.team.chat.common.model.DeliveryAckMessage request) { throw new UnsupportedOperationException("离线投递尚未接线"); }
     default void cancelDelivery(String requestId) { }

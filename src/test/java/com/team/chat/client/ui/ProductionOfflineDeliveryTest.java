@@ -154,6 +154,18 @@ class ProductionOfflineDeliveryTest {
             }
         }
     }
+    @Test void pendingMessageArrivesWhenSenderLoggedOutBeforeRecipientLogsIn()throws Exception{
+        String messageId;
+        try(var bob=new Peer("bob")){messageId=bob.sendPrivate("alice","发件人也离线的留言").getMessageId();}
+        try(var alice=new Peer("alice")){
+            // Use Alice's actual C pipeline; both the sender's connection and login are already gone.
+            SwingUtilities.invokeAndWait(()->{
+                var inbox=new DeliveryInbox();
+                alice.receiver=new DeliveryReceiver(alice.client,"alice",item->inbox.receive(item,message->{alice.modelIds.add(message.getMessageId());return true;}),groups->{},alice.notices::add);
+            });
+            alice.synchronizedMessages();assertEquals(Set.of(messageId),alice.modelIds);assertEquals(1,count("alice","ACKNOWLEDGED"));
+        }
+    }
     @Test void unconfirmedRowsSurviveOfficialServerRestartAndThenReachCWithStableIdentity() throws Exception {
         List<DeliveryItem> before;
         try(var alice=new Peer("alice")) {
