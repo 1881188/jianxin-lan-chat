@@ -19,7 +19,7 @@ final class SessionProtocol {
             ChatMessage.class, GroupRequestMessage.class, GroupResultMessage.class, GroupSummary.class, GroupAction.class, RegisterMessage.class, LoginMessage.class, ResultMessage.class,
             OnlineUsersMessage.class, PrivateMessage.class, GroupMessage.class, FileMessage.class,
             FileStatusMessage.class, FileAbortMessage.class, FileTransferStatus.class,
-            HistoryRequestMessage.class, HistoryResultMessage.class, HistoryEntry.class, HistoryCursor.class,HistoryFilter.class,HistoryFilter.Kind.class,
+            HistoryDaysRequestMessage.class,HistoryDaysResultMessage.class,HistoryRequestMessage.class, HistoryResultMessage.class, HistoryEntry.class, HistoryCursor.class,HistoryFilter.class,HistoryFilter.Kind.class,
             SystemMessage.class, UserSummary.class, MessageType.class, ErrorCode.class,
             String.class, Enum.class, ArrayList.class, Object[].class, byte[].class);
 
@@ -54,6 +54,8 @@ final class SessionProtocol {
                 case DELIVERY_ACK_RESULT -> DeliveryAckResultMessage.class;
                 case GROUP_REQUEST -> GroupRequestMessage.class;
                 case GROUP_RESULT -> GroupResultMessage.class;
+                case HISTORY_DAYS_REQUEST -> HistoryDaysRequestMessage.class;
+                case HISTORY_DAYS_RESULT -> HistoryDaysResultMessage.class;
                 case HISTORY_REQUEST -> HistoryRequestMessage.class;
                 case HISTORY_RESULT -> HistoryResultMessage.class;
                 case FILE_STATUS -> FileStatusMessage.class;
@@ -68,7 +70,9 @@ final class SessionProtocol {
                 case HEARTBEAT, LOGOUT -> SystemMessage.class;
             };
             require(message.getClass() == expected, "Message class/type mismatch");
-            if(message instanceof FriendRequestMessage f){f.validateFields();
+            if(message instanceof HistoryDaysRequestMessage d){d.validateFields();
+            }else if(message instanceof HistoryDaysResultMessage d){d.validateFields();
+            }else if(message instanceof FriendRequestMessage f){f.validateFields();
             }else if(message instanceof FriendResultMessage f){f.validateFields();
             }else if(message instanceof AttachmentRequestMessage a){a.validateFields();
             }else if(message instanceof AttachmentResultMessage a){a.validateFields();

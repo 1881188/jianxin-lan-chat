@@ -76,3 +76,7 @@ PrivateMessage 提供保留原始 ID 和时间的完整构造器，便于 B 从�
 ## 2026-11-06 好友与历史筛选扩展
 
 新增 FRIEND_REQUEST/FRIEND_RESULT、CONTACT_REQUEST 操作字段、个性化 UserSummary、群最近消息摘要及 HistoryFilter/anchorMessageId。当前字段与权限见 [好友和历史入口整合](friends-and-conversation-navigation.md)。本文件前面的 15 类消息是初始阶段记录；本轮 DTO 需所有端统一更新和重启，不与旧输出混用。
+
+## 2026-11-06 历史日期统计
+
+新增 HISTORY_DAYS_REQUEST/HISTORY_DAYS_RESULT，按会话、月份、客户端时区和当前类型/关键词返回逐日条数；错误不带统计数据，群权限与查询共用读事务。字段、界面、在途请求/取消与版本统一要求见 [历史日历说明](history-calendar-and-buttons.md)。

@@ -121,6 +121,39 @@ public final class MockChatGateway extends AbstractChatGateway {
             emit(l -> l.onGroupMessage(reply));
         });
     }
+    private final HistoryDaysRequests historyDaysRequests=new HistoryDaysRequests();
+    private List<HistoryEntry> demoHistory(MessageType type,String peer,long group){
+        var rows = new java.util.ArrayList<HistoryEntry>();
+        String target = type + ":" + peer + ":" + group;
+        for (int i = 0; i < 75; i++) {
+            String sender = i % 2 == 0 ? username : type == MessageType.PRIVATE_CHAT ? peer : "zhangsan";
+            String receiver = type == MessageType.PRIVATE_CHAT ? (sender.equals(username) ? peer : username) : null;
+            String id = java.util.UUID.nameUUIDFromBytes((username + ":" + target + ":" + i).getBytes(java.nio.charset.StandardCharsets.UTF_8)).toString();
+            rows.add(new HistoryEntry(id, type, sender, receiver, group,
+                    "演示历史 · 第 " + (i + 1) + " 条记录\n这是模拟内容，用来体验重新查看和向前翻页。", historyTime + (i / 3) * 60000L));
+        }
+        return rows;
+    }
+    public synchronized void requestHistoryDays(HistoryDaysRequestMessage request){
+        request.validateFields();
+        if(state!=ClientConnectionState.AUTHENTICATED){emit(l->l.onHistoryDaysResult(new HistoryDaysResultMessage(request,ErrorCode.NOT_AUTHENTICATED,"请先登录",new long[0])));return;}
+        if(!historyDaysRequests.add(request)){emit(l->l.onHistoryDaysResult(new HistoryDaysResultMessage(request,ErrorCode.INVALID_REQUEST,"日期查询繁忙",new long[0])));return;}
+        later(180,()->{
+            HistoryDaysResultMessage result;
+            if(request.getConversationType()==MessageType.GROUP_CHAT&&!demoGroups.contains(request.getGroupId()))result=new HistoryDaysResultMessage(request,ErrorCode.GROUP_PERMISSION_DENIED,"当前不是该演示群成员",new long[0]);
+            else{
+                var month=java.time.YearMonth.parse(request.getMonth());var zone=java.time.ZoneId.of(request.getZoneId());long[] counts=new long[month.lengthOfMonth()];
+                for(var row:demoHistory(request.getConversationType(),request.getPeerUsername(),request.getGroupId())){
+                    var date=java.time.Instant.ofEpochMilli(row.timestamp()).atZone(zone).toLocalDate();
+                    if(java.time.YearMonth.from(date).equals(month)&&row.content().toLowerCase(java.util.Locale.ROOT).contains(request.getKeyword().toLowerCase(java.util.Locale.ROOT))
+                            &&(request.getKind()==HistoryFilter.Kind.ALL||request.getKind()==HistoryFilter.Kind.TEXT))counts[date.getDayOfMonth()-1]++;
+                }
+                result=new HistoryDaysResultMessage(request,ErrorCode.OK,"演示日期 · 非数据库记录",counts);
+            }
+            try{if(historyDaysRequests.accept(result))emit(l->l.onHistoryDaysResult(result));}catch(IOException invalid){disconnect(invalid);}
+        });
+    }
+    public void cancelHistoryDays(String id){historyDaysRequests.remove(id);}
     public void requestHistory(HistoryRequestMessage request) {
         request.validateFields();
         if (state != ClientConnectionState.AUTHENTICATED) {
@@ -135,15 +168,7 @@ public final class MockChatGateway extends AbstractChatGateway {
             if (request.getConversationType() == MessageType.GROUP_CHAT && !demoGroups.contains(request.getGroupId())) {
                 result = HistoryRequests.failure(request, ErrorCode.GROUP_PERMISSION_DENIED, "当前不是该演示群成员");
             } else {
-                var rows = new java.util.ArrayList<HistoryEntry>();
-                String target = request.getConversationType() + ":" + request.getPeerUsername() + ":" + request.getGroupId();
-                for (int i = 0; i < 75; i++) {
-                    String sender = i % 2 == 0 ? username : request.getConversationType() == MessageType.PRIVATE_CHAT ? request.getPeerUsername() : "zhangsan";
-                    String receiver = request.getConversationType() == MessageType.PRIVATE_CHAT ? (sender.equals(username) ? request.getPeerUsername() : username) : null;
-                    String id = java.util.UUID.nameUUIDFromBytes((username + ":" + target + ":" + i).getBytes(java.nio.charset.StandardCharsets.UTF_8)).toString();
-                    rows.add(new HistoryEntry(id, request.getConversationType(), sender, receiver, request.getGroupId(),
-                            "演示历史 · 第 " + (i + 1) + " 条记录\n这是模拟内容，用来体验重新查看和向前翻页。", historyTime + (i / 3) * 60000L));
-                }
+                var rows = new java.util.ArrayList<>(demoHistory(request.getConversationType(),request.getPeerUsername(),request.getGroupId()));
                 rows.sort((a, b) -> HistoryRequests.compare(a.cursor(), b.cursor()));
                 var filter=request.getFilter();
                 rows.removeIf(e->e.timestamp()<filter.fromInclusive()||e.timestamp()>=filter.toExclusive()||!e.content().toLowerCase(java.util.Locale.ROOT).contains(filter.keyword().toLowerCase(java.util.Locale.ROOT))||filter.kind()==HistoryFilter.Kind.FILES||filter.kind()==HistoryFilter.Kind.STICKERS);
@@ -182,7 +207,7 @@ public final class MockChatGateway extends AbstractChatGateway {
     private synchronized void disconnect(Throwable cause) {
         for(var request:groupRequests.drain())
             emit(l->l.onGroupResult(GroupRequests.failure(request,ErrorCode.NOT_AUTHENTICATED,"连接已断开")));
-        generation++; historyRequests.clear(); authPending = false; username = null; transition(ClientConnectionState.DISCONNECTED); emit(l -> l.onDisconnected(cause));
+        generation++; historyRequests.clear();historyDaysRequests.clear(); authPending = false; username = null; transition(ClientConnectionState.DISCONNECTED); emit(l -> l.onDisconnected(cause));
     }
     public void logout() { disconnect(null); }
     public synchronized void close() { if (closed) return; closed = true; disconnect(null); timer.shutdownNow(); }

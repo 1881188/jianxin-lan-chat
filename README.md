@@ -69,6 +69,7 @@ Eclipse：File → Import → Maven → Existing Maven Projects，选择含 `pom
 
 ## 交接与设计记录
 
+- [历史日历筛选与按钮反馈](docs/history-calendar-and-buttons.md)
 - [好友、个人资料与聊天记录入口整合](docs/friends-and-conversation-navigation.md)
 - [离线投递精确契约与 B/C 开工交接](docs/offline-delivery-contract.md)
 - [离线投递正式接线与增量验收](docs/offline-delivery-integration.md)

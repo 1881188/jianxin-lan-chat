@@ -35,6 +35,8 @@ class ProtocolSerializationTest {
                 FileTransferStatus.COMPLETED, ErrorCode.OK, "saved"));
         var history = new HistoryRequestMessage("alice", MessageType.PRIVATE_CHAT, "bob", 0, 30, null);
         messages.add(history);
+        var calendar=new HistoryDaysRequestMessage("alice",MessageType.PRIVATE_CHAT,"bob",0,"2026-11","Asia/Shanghai","文件",HistoryFilter.Kind.FILES);
+        messages.add(calendar);messages.add(new HistoryDaysResultMessage(calendar,ErrorCode.OK,"ok",new long[30]));
         messages.add(new HistoryResultMessage(history.getMessageId(), MessageType.PRIVATE_CHAT, "bob", 0,
                 ErrorCode.OK, "empty", List.of(), false, null));
         for (var action : GroupAction.values()) {

@@ -65,13 +65,13 @@ final class ChatTheme {
                 if(isEnabled()&&getModel().isRollover())fill=primary?new Color(0xC86B48):new Color(0xEDE5F0);
                 int shift=getModel().isPressed()?2:0;g.translate(0,shift);
                 PostalArt.paper(g,getWidth(),getHeight()-shift,fill);
-                if(hasFocus()){g.setColor(new Color(0x7282A3));g.setStroke(new BasicStroke(1));g.drawRoundRect(4,4,getWidth()-13,getHeight()-14,13,13);}
+                if(ButtonInteraction.showFocus(this)){g.setColor(new Color(0x7282A3));g.setStroke(new BasicStroke(1));g.drawRoundRect(4,4,getWidth()-13,getHeight()-14,13,13);}
                 g.dispose();super.paintComponent(graphics);
             }
         };b.setContentAreaFilled(false);b.setBorderPainted(false);b.setFocusPainted(false);
         b.setForeground(primary?Color.WHITE:TEXT);b.setFont(hand(Font.BOLD,17));
         b.setIcon(LineIcon.forText(text));b.setIconTextGap(7);b.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-        b.setBorder(new EmptyBorder(10,14,13,17));return b;
+        b.setBorder(new EmptyBorder(10,14,13,17));ButtonInteraction.install(b);return b;
     }
     static JPanel card(LayoutManager layout,Color color){
         JPanel p=new JPanel(layout){

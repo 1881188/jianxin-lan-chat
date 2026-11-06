@@ -30,6 +30,7 @@ public final class ChatClient extends AbstractChatGateway {
     private boolean pendingAuth;
     private long authSerial;
     private final HistoryRequests historyRequests = new HistoryRequests();
+    private final HistoryDaysRequests historyDaysRequests=new HistoryDaysRequests();
     private final GroupRequests groupRequests = new GroupRequests();
     private final DeliveryRequests deliveryRequests = new DeliveryRequests();
     private final ContactRequests contactRequests = new ContactRequests();
@@ -192,6 +193,7 @@ public final class ChatClient extends AbstractChatGateway {
                         case ONLINE_USERS -> { var users = List.copyOf(((OnlineUsersMessage) message).getUsers()); emit(l -> l.onOnlineUsersChanged(users)); }
                         case PRIVATE_CHAT -> emit(l -> l.onPrivateMessage((PrivateMessage) message));
                         case GROUP_CHAT -> emit(l -> l.onGroupMessage((GroupMessage) message));
+                        case HISTORY_DAYS_RESULT -> {var result=(HistoryDaysResultMessage)message;if(historyDaysRequests.accept(result))emit(l->{if(current(epoch))l.onHistoryDaysResult(result);});}
                         case HISTORY_RESULT -> {
                             var result = (HistoryResultMessage) message;
                             if (historyRequests.accept(result, username)) emit(l -> l.onHistoryResult(result));
@@ -268,6 +270,19 @@ public final class ChatClient extends AbstractChatGateway {
             sendNow(new GroupMessage(username, groupId, content), generation);
         });
     }
+    private static HistoryDaysResultMessage daysFailure(HistoryDaysRequestMessage request,ErrorCode code,String text){return new HistoryDaysResultMessage(request,code,text,new long[0]);}
+    public void requestHistoryDays(HistoryDaysRequestMessage request){
+        Objects.requireNonNull(request).validateFields();
+        synchronized(guard){
+            if(closed||state!=ClientConnectionState.AUTHENTICATED){emit(l->l.onHistoryDaysResult(daysFailure(request,ErrorCode.NOT_AUTHENTICATED,"请先登录")));return;}
+            if(!historyDaysRequests.add(request)){emit(l->l.onHistoryDaysResult(daysFailure(request,ErrorCode.INVALID_REQUEST,"日期查询繁忙，请稍后重试")));return;}
+            long epoch=generation;
+            deadlines.schedule(()->{synchronized(guard){if(current(epoch)&&historyDaysRequests.remove(request.getMessageId())!=null)
+                emit(l->{if(current(epoch))l.onHistoryDaysResult(daysFailure(request,ErrorCode.INTERNAL_ERROR,"日期查询超时，请重试"));});}},15,TimeUnit.SECONDS);
+            enqueue(()->{if(current(epoch)&&historyDaysRequests.contains(request.getMessageId()))sendNow(request,epoch);});
+        }
+    }
+    public void cancelHistoryDays(String id){historyDaysRequests.remove(id);}
     public void requestHistory(HistoryRequestMessage request) {
         Objects.requireNonNull(request).validateFields();
         synchronized (guard) {
@@ -433,7 +448,7 @@ public final class ChatClient extends AbstractChatGateway {
             generation++;
             if (heartbeatTask != null) heartbeatTask.cancel(false);
             heartbeatTask = null; heartbeatQueued = false;
-            historyRequests.clear();
+            historyRequests.clear();historyDaysRequests.clear();
             deliveryRequests.clear();queuedDeliveries=0;
             contactRequests.clear();
             friendRequests.clear();

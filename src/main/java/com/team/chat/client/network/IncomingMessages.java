@@ -12,7 +12,7 @@ final class IncomingMessages {
             DeliveryItem.class, DeliveryPushMessage.class, DeliverySyncResultMessage.class, DeliveryAckResultMessage.class, long[].class,
             OnlineUsersMessage.class, PrivateMessage.class, GroupMessage.class, FileMessage.class,
             FileStatusMessage.class, FileTransferStatus.class,
-            HistoryResultMessage.class, HistoryEntry.class, HistoryCursor.class,
+            HistoryDaysResultMessage.class,HistoryResultMessage.class, HistoryEntry.class, HistoryCursor.class,
             SystemMessage.class, UserSummary.class, MessageType.class, ErrorCode.class,
             String.class, Enum.class, ArrayList.class, Object[].class, byte[].class);
     static ObjectInputFilter.Status filter(ObjectInputFilter.FilterInfo i) {
@@ -55,6 +55,7 @@ final class IncomingMessages {
                     if (!(m instanceof FileStatusMessage f)) yield false;
                     f.validateFields(); yield true;
                 }
+                case HISTORY_DAYS_RESULT -> {if(!(m instanceof HistoryDaysResultMessage d))yield false;d.validateFields();yield true;}
                 case HISTORY_RESULT -> {
                     if (!(m instanceof HistoryResultMessage h)) yield false;
                     h.validateFields(); yield true;

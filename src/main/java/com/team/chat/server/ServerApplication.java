@@ -35,6 +35,8 @@ public final class ServerApplication {
         new QueuedChatHandler(sessions,deliveries,friends::requireFriends).register(router);
         router.register(MessageType.FRIEND_REQUEST,FriendRequestMessage.class,new FriendMessageHandler(sessions,friends));
         new DeliveryRequestHandler(sessions, deliveries).register(router);
+        router.register(MessageType.HISTORY_DAYS_REQUEST,HistoryDaysRequestMessage.class,
+                new HistoryDaysMessageHandler(new com.team.chat.repository.jdbc.JdbcHistoryQuery(database),sessions));
         var groupService = new GroupService(new JdbcGroupRepository(database), new JdbcUserRepository(database));
         new GroupManagementHandler(sessions,
                 new com.team.chat.server.group.ServiceGroupManagementOperations(groupService),

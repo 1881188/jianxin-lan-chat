@@ -68,7 +68,9 @@ public final class MessageRouter {
             case DELIVERY_ACK_RESULT -> DeliveryAckResultMessage.class;
             case GROUP_REQUEST -> GroupRequestMessage.class;
             case GROUP_RESULT -> GroupResultMessage.class;
-            case HISTORY_REQUEST -> HistoryRequestMessage.class;
+            case HISTORY_DAYS_REQUEST -> HistoryDaysRequestMessage.class;
+                case HISTORY_DAYS_RESULT -> HistoryDaysResultMessage.class;
+                case HISTORY_REQUEST -> HistoryRequestMessage.class;
                 case HISTORY_RESULT -> HistoryResultMessage.class;
                 case FILE_STATUS -> FileStatusMessage.class;
                 case FILE_ABORT -> FileAbortMessage.class;

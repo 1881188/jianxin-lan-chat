@@ -18,7 +18,7 @@ final class ReferenceControls {
                 if(getModel().isPressed()){
                     g.setColor(new Color(43,37,65,25));g.fillRoundRect(2,2,getWidth()-4,getHeight()-4,14,14);
                 }
-                if(hasFocus()){
+                if(ButtonInteraction.showFocus(this)){
                     g.setColor(new Color(105,100,132,160));g.setStroke(new BasicStroke(1.2f));
                     g.drawRoundRect(3,3,getWidth()-7,getHeight()-7,12,12);
                 }
@@ -29,7 +29,7 @@ final class ReferenceControls {
         button.setFocusPainted(false);button.setBorder(BorderFactory.createEmptyBorder());
         button.setForeground(INK);button.setFont(ChatTheme.titleFont(25));
         button.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-        button.getAccessibleContext().setAccessibleName(text.isBlank()?name:text);return button;
+        button.getAccessibleContext().setAccessibleName(text.isBlank()?name:text);ButtonInteraction.install(button);return button;
     }
     static JTextField searchField(){
         return new JTextField(){
