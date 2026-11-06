@@ -112,7 +112,7 @@ public final class ChatWindow extends JFrame implements ClientEventListener {
     private JPanel buildWorkspace() {
         ReferenceSkin.Canvas canvas=new ReferenceSkin.Canvas();
         search.setOpaque(false);search.setForeground(new Color(0xF1EAF1));search.setCaretColor(Color.WHITE);
-        search.setBorder(BorderFactory.createEmptyBorder());search.setToolTipText("按昵称或账号搜索联系人");
+        search.setBorder(BorderFactory.createEmptyBorder());search.setToolTipText("按昵称或账号筛选；输入完整账号后按 Enter 发起私聊");
         search.getAccessibleContext().setAccessibleName("搜索联系人");
         canvas.place(search,126,187,260,43);
         JLabel searchIcon=new JLabel();
@@ -125,15 +125,17 @@ public final class ChatWindow extends JFrame implements ClientEventListener {
         // Leave a few design pixels for per-row rounding at fractional desktop scales.
         canvas.place(roster,48,247,368,468);
         search.getDocument().addDocumentListener(new DocumentListener(){public void insertUpdate(DocumentEvent e){filterUsers();}public void removeUpdate(DocumentEvent e){filterUsers();}public void changedUpdate(DocumentEvent e){filterUsers();}});
+        search.addActionListener(e->openPrivateChat(search.getText()));
         canvas.place(conversationAvatar,473,101,94,94);
         canvas.place(conversationTitle,590,106,590,48);
         canvas.place(conversationSubtitle,592,152,575,32);
         conversationTitle.setForeground(new Color(0x202E64));
         JButton toolbox=ReferenceControls.button("toolbox","工具箱");
-        toolbox.setToolTipText("群聊、历史记录、文件传输与账号");
+        toolbox.setToolTipText("按账号发起私聊、群聊、历史记录、文件传输与账号");
         toolbox.addActionListener(e->{
             JPopupMenu menu=new JPopupMenu();
             JMenuItem identity=new JMenuItem((demo?"演示模式 · ":"已登录 · ")+currentUser);identity.setEnabled(false);menu.add(identity);menu.addSeparator();
+            JMenuItem privateChat=new JMenuItem("按账号发起私聊");privateChat.addActionListener(a->promptPrivateChat());menu.add(privateChat);
             JMenuItem h=new JMenuItem("查看历史");h.addActionListener(a->openHistory());menu.add(h);
             JMenuItem g=new JMenuItem("群聊空间");g.addActionListener(a->{if(groupWindow!=null){groupWindow.setVisible(true);groupWindow.toFront();}});menu.add(g);
             JMenuItem f=new JMenuItem("文件传输");f.addActionListener(a->{if(fileWindow!=null)fileWindow.showFor(selected);});menu.add(f);
@@ -191,6 +193,20 @@ public final class ChatWindow extends JFrame implements ClientEventListener {
         });
         return canvas;
     }
+    private void promptPrivateChat(){
+        if(connectionState!=ClientConnectionState.AUTHENTICATED){tell("请先登录",true);return;}
+        Object input=JOptionPane.showInputDialog(this,"输入对方已注册的完整账号（在线或离线均可）",
+                "按账号发起私聊",JOptionPane.PLAIN_MESSAGE,null,null,search.getText().strip());
+        if(input!=null)openPrivateChat(input.toString());
+    }
+    private void openPrivateChat(String username){
+        if(connectionState!=ClientConnectionState.AUTHENTICATED){tell("请先登录",true);return;}
+        try{
+            var target=PrivateChatTargets.open(username,currentUser,online,knownContacts);
+            search.setText("");filterUsers();userList.setSelectedValue(target,true);select(target.username());
+            composer.requestFocusInWindow();tell("已打开与 "+name(target.username())+" 的对话，离线时也可以留言",false);
+        }catch(IllegalArgumentException invalid){tell(invalid.getMessage(),true);}
+    }
     private void openHistory(){
         if(connectionState!=ClientConnectionState.AUTHENTICATED){tell("请先重新登录",true);return;}
         String peer=JOptionPane.showInputDialog(this,"联系人账号（也可查询离线联系人）",selected==null?"":selected);
@@ -199,7 +215,7 @@ public final class ChatWindow extends JFrame implements ClientEventListener {
         historyWindow=new HistoryWindow(this,gateway,currentUser,MessageType.PRIVATE_CHAT,peer.strip(),0,demo);historyWindow.showHistory();
     }
     private void showHelp(){
-        JOptionPane.showMessageDialog(this,"演示空间用于体验界面，不连接真实服务器。\n真实连接请与伙伴使用同一整合版本。\n\n消息：选择联系人开始私聊；草稿会随会话保留。\n群聊：查看我的群、创建群或按群号加入，也可查看成员和退出。\n历史：查看服务器保存的消息，继续加载更早记录。\n文件：对方接受后开始传输，服务器确认后才表示成功。\n\nEnter 发送 · Shift + Enter 换行\n已提交不表示已读；退出登录后本地会话记录会清空。","使用见信",JOptionPane.INFORMATION_MESSAGE);
+        JOptionPane.showMessageDialog(this,"演示空间用于体验界面，不连接真实服务器。\n真实连接请与伙伴使用同一整合版本。\n\n消息：选择联系人，或用工具箱按账号发起私聊；草稿会随会话保留。\n离线留言：输入对方已注册的完整账号，无需等对方先上线。\n搜索：筛选已有联系人；输入完整账号后按 Enter 也可打开对话。\n群聊：查看我的群、创建群或按群号加入，也可查看成员和退出。\n历史：查看服务器保存的消息，继续加载更早记录。\n文件：对方接受后开始传输，服务器确认后才表示成功。\n\nEnter 发送 · Shift + Enter 换行\n已提交不表示已读；退出登录后本地会话记录会清空。","使用见信",JOptionPane.INFORMATION_MESSAGE);
     }
     private void chooseGateway() {
         releaseGateway(); demo=mode.getSelectedIndex()==0; gateway=demo?new MockChatGateway(true):new ChatClient(); gateway.addListener(this);
@@ -240,7 +256,7 @@ public final class ChatWindow extends JFrame implements ClientEventListener {
     private void finishAuth(){authBusy=false;afterConnect=null;login.setEnabled(true);register.setEnabled(true);mode.setEnabled(true);}
     private void signOut(){releaseGateway();history.clear();drafts.clear();unread.clear();online=List.of();people.clear();selected=null;currentUser=null;stickerComposer.clearSticker();composer.setText("");chooseGateway();cards.show(root,"login");}
     private void send(){
-        if(sendBusy||selected==null||connectionState!=ClientConnectionState.AUTHENTICATED){tell("请先登录并选择在线伙伴",true);return;}
+        if(sendBusy||selected==null||connectionState!=ClientConnectionState.AUTHENTICATED){tell("请先登录，并选择联系人或按账号发起私聊",true);return;}
         String text=stickerComposer.content();if(text.isBlank()||text.length()>4000){tell("消息需为 1–4000 个字符",true);return;}
         sendBusy=true;send.setEnabled(false);gateway.sendPrivate(selected,text);
     }

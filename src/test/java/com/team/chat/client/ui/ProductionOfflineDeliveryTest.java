@@ -139,6 +139,21 @@ class ProductionOfflineDeliveryTest {
             assertTrue(new JdbcMessageRepository(database).findById(saved.getMessageId()).orElseThrow().delivered());
         }
     }
+    @Test void freshLoginCanOpenNeverOnlineRecipientAndDeliverAfterTheirFirstLogin() throws Exception {
+        var contacts=new LinkedHashMap<String,UserSummary>();
+        try(var alice=new Peer("alice")) {
+            var target=PrivateChatTargets.open("bob","alice",List.of(new UserSummary("alice","alice","ONLINE")),contacts);
+            assertEquals("OFFLINE",target.status());assertEquals(1,contacts.size());
+            var saved=(PrivateMessage)alice.sendPrivate(target.username(),"首次登录直接给离线账号留言");
+            assertEquals("PENDING",saved.getDeliveryStatus());assertEquals(1,count("bob","PENDING"));
+            try(var bob=new Peer("bob")) {
+                bob.receiveAutomatically();bob.synchronizedMessages();
+                assertEquals(Set.of(saved.getMessageId()),bob.modelIds);assertEquals(1,bob.modelAdds.get());
+                assertEquals(saved.getMessageId(),take(alice.echoes).getMessageId());
+                assertEquals(1,count("bob","ACKNOWLEDGED"));
+            }
+        }
+    }
     @Test void unconfirmedRowsSurviveOfficialServerRestartAndThenReachCWithStableIdentity() throws Exception {
         List<DeliveryItem> before;
         try(var alice=new Peer("alice")) {
