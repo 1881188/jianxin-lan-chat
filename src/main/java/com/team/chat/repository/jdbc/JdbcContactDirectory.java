@@ -8,33 +8,81 @@ import com.team.chat.repository.ContactDirectory;
 import java.sql.*;
 import java.util.*;
 
-/** Bounded private-conversation projection over existing tables. No schema or delivery-state writes. */
+/** Saved contacts survive sign-out. Receiving/ACKing never marks a conversation read. */
 public final class JdbcContactDirectory implements ContactDirectory {
     private final DatabaseManager database;
     public JdbcContactDirectory(DatabaseManager database){this.database=Objects.requireNonNull(database);}
-    public Snapshot find(String username,String peer) throws DatabaseOperationException {
+    public Snapshot find(String username,String peer)throws DatabaseOperationException{return query(username,peer,null,0);}
+    @Override public Snapshot list(String username,String afterPeer)throws DatabaseOperationException{return query(username,null,afterPeer,0);}
+    @Override public Snapshot markRead(String username,String peer,long through)throws DatabaseOperationException{
+        if(peer==null||through<=0)throw new IllegalArgumentException("Invalid read cursor");return query(username,peer,null,through);
+    }
+    private Snapshot query(String username,String peer,String afterPeer,long through)throws DatabaseOperationException{
         if(username==null||username.isBlank()||username.length()>100||username.equals(peer))throw new IllegalArgumentException("Invalid contact account");
-        if(peer!=null){
-            new ContactRequestMessage(username,peer).validateFields();
-            var user=new JdbcUserRepository(database).findByUsername(peer).orElseThrow(()->new IllegalArgumentException("Contact not found"));
-            var messages=new JdbcMessageRepository(database).findPrivateHistory(username,peer,ContactRequestMessage.RECENT_MESSAGES)
-                    .stream().map(m->new HistoryEntry(m.messageId(),MessageType.PRIVATE_CHAT,m.sender(),m.receiver(),0,m.content(),m.sentAt())).toList();
-            return new Snapshot(List.of(new UserSummary(user.username(),user.nickname(),"OFFLINE")),messages);
-        }
-        String sql="WITH candidates AS (SELECT message_id,sender,receiver,content,sent_at,"
-                +"CASE WHEN sender=? THEN receiver ELSE sender END AS peer FROM message "
-                +"WHERE type='PRIVATE_CHAT' AND (sender=? OR receiver=?) AND sender<>receiver), "
-                +"ranked AS (SELECT *,ROW_NUMBER() OVER (PARTITION BY peer ORDER BY sent_at DESC,message_id DESC) AS position FROM candidates) "
-                +"SELECT r.*,u.nickname FROM ranked r JOIN user u ON u.username=r.peer WHERE position=1 "
-                +"ORDER BY sent_at DESC,message_id DESC LIMIT ?";
-        try(var connection=database.openConnection();var query=connection.prepareStatement(sql)){
-            query.setString(1,username);query.setString(2,username);query.setString(3,username);query.setInt(4,ContactRequestMessage.MAX_CONTACTS);
-            var contacts=new ArrayList<UserSummary>();var messages=new ArrayList<HistoryEntry>();
-            try(var rows=query.executeQuery()){while(rows.next()){
-                contacts.add(new UserSummary(rows.getString("peer"),rows.getString("nickname"),"OFFLINE"));
-                messages.add(new HistoryEntry(rows.getString("message_id"),MessageType.PRIVATE_CHAT,rows.getString("sender"),rows.getString("receiver"),0,rows.getString("content"),rows.getLong("sent_at")));
-            }}
-            return new Snapshot(contacts,messages);
+        new ContactRequestMessage(username,peer,afterPeer,through>0,through).validateFields();
+        try(var connection=database.openConnection()){
+            connection.setAutoCommit(false);
+            try{
+                if(peer!=null){
+                    // Acquire the writer before reading: a concurrent sender must not invalidate a deferred read snapshot.
+                    try(var add=connection.prepareStatement("INSERT OR IGNORE INTO private_contact(owner_username,peer_username) "
+                            +"SELECT ?,username FROM user WHERE username=?")){
+                        add.setString(1,username);add.setString(2,peer);add.executeUpdate();
+                    }
+                    try(var exists=connection.prepareStatement("SELECT 1 FROM user WHERE username=?")){
+                        exists.setString(1,peer);try(var rows=exists.executeQuery()){if(!rows.next())throw new IllegalArgumentException("Contact not found");}
+                    }
+                    if(through>0){
+                        try(var valid=connection.prepareStatement("SELECT 1 FROM message_delivery d JOIN message m ON m.message_id=d.message_id "
+                                +"WHERE d.sequence=? AND d.recipient_username=? AND m.sender=? AND m.receiver=? AND m.type='PRIVATE_CHAT'")){
+                            valid.setLong(1,through);valid.setString(2,username);valid.setString(3,peer);valid.setString(4,username);
+                            try(var rows=valid.executeQuery()){if(!rows.next())throw new IllegalArgumentException("Foreign read cursor");}
+                        }
+                        try(var update=connection.prepareStatement("UPDATE private_contact SET read_sequence=MAX(read_sequence,?) WHERE owner_username=? AND peer_username=?")){
+                            update.setLong(1,through);update.setString(2,username);update.setString(3,peer);update.executeUpdate();
+                        }
+                    }
+                }else{
+                    try(var seed=connection.prepareStatement("INSERT OR IGNORE INTO private_contact(owner_username,peer_username) "
+                            +"SELECT ?,CASE WHEN sender=? THEN receiver ELSE sender END FROM message "
+                            +"WHERE type='PRIVATE_CHAT' AND (sender=? OR receiver=?) AND sender<>receiver")){
+                        for(int i=1;i<=4;i++)seed.setString(i,username);seed.executeUpdate();
+                    }
+                }
+                var result=snapshot(connection,username,peer,afterPeer);connection.commit();return result;
+            }catch(SQLException|RuntimeException failure){
+                try{connection.rollback();}catch(SQLException rollback){failure.addSuppressed(rollback);}throw failure;
+            }
         }catch(SQLException failure){throw new DatabaseOperationException("Contact directory unavailable",failure);}
+    }
+    private Snapshot snapshot(Connection connection,String username,String peer,String afterPeer)throws SQLException{
+        String sql="SELECT c.peer_username,u.nickname,c.read_sequence,COALESCE((SELECT MAX(d.sequence) FROM message_delivery d "
+                +"JOIN message m ON m.message_id=d.message_id WHERE d.recipient_username=c.owner_username "
+                +"AND m.type='PRIVATE_CHAT' AND m.sender=c.peer_username AND m.receiver=c.owner_username),0) AS latest_sequence "
+                +"FROM private_contact c JOIN user u ON u.username=c.peer_username WHERE c.owner_username=? "
+                +(peer!=null?"AND c.peer_username=? ":"AND c.peer_username>? ")+"ORDER BY c.peer_username LIMIT ?";
+        var contacts=new ArrayList<UserSummary>();var messages=new ArrayList<HistoryEntry>();
+        var latest=new ArrayList<Long>();var read=new ArrayList<Long>();boolean more=false;
+        try(var query=connection.prepareStatement(sql)){
+            query.setString(1,username);query.setString(2,peer!=null?peer:afterPeer==null?"":afterPeer);query.setInt(3,ContactRequestMessage.MAX_CONTACTS+1);
+            try(var rows=query.executeQuery()){while(rows.next()){
+                if(contacts.size()==ContactRequestMessage.MAX_CONTACTS){more=true;break;}
+                String other=rows.getString("peer_username");contacts.add(new UserSummary(other,rows.getString("nickname"),"OFFLINE"));
+                latest.add(rows.getLong("latest_sequence"));read.add(rows.getLong("read_sequence"));
+                messages.addAll(history(connection,username,other,peer==null?1:ContactRequestMessage.RECENT_MESSAGES));
+            }}
+        }
+        return new Snapshot(contacts,messages,latest.stream().mapToLong(Long::longValue).toArray(),read.stream().mapToLong(Long::longValue).toArray(),
+                more?contacts.get(contacts.size()-1).username():null);
+    }
+    private static List<HistoryEntry> history(Connection connection,String username,String peer,int limit)throws SQLException{
+        var entries=new ArrayList<HistoryEntry>();
+        try(var query=connection.prepareStatement("SELECT message_id,sender,receiver,content,sent_at FROM message WHERE type='PRIVATE_CHAT' "
+                +"AND ((sender=? AND receiver=?) OR (sender=? AND receiver=?)) ORDER BY sent_at DESC,message_id DESC LIMIT ?")){
+            query.setString(1,username);query.setString(2,peer);query.setString(3,peer);query.setString(4,username);query.setInt(5,limit);
+            try(var rows=query.executeQuery()){while(rows.next())entries.add(new HistoryEntry(rows.getString("message_id"),MessageType.PRIVATE_CHAT,
+                    rows.getString("sender"),rows.getString("receiver"),0,rows.getString("content"),rows.getLong("sent_at")));}
+        }
+        Collections.reverse(entries);return entries;
     }
 }

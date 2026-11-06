@@ -110,3 +110,12 @@ CREATE TABLE IF NOT EXISTS message_delivery (
 
 CREATE INDEX IF NOT EXISTS idx_delivery_pending
     ON message_delivery(recipient_username, state, sequence);
+
+-- Independent of transport acknowledgement. Existing data and delivery queues are retained.
+CREATE TABLE IF NOT EXISTS private_contact (
+    owner_username TEXT NOT NULL REFERENCES user(username) ON UPDATE CASCADE ON DELETE CASCADE,
+    peer_username TEXT NOT NULL REFERENCES user(username) ON UPDATE CASCADE ON DELETE CASCADE,
+    read_sequence INTEGER NOT NULL DEFAULT 0 CHECK (read_sequence >= 0),
+    PRIMARY KEY (owner_username, peer_username),
+    CHECK (owner_username <> peer_username)
+);

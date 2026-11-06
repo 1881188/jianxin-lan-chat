@@ -9,7 +9,7 @@ import com.team.chat.server.session.SessionManager;
 import java.io.IOException;
 import java.util.*;
 
-/** Authenticated read-only public profiles and the actor's own recent private conversations. */
+/** Contacts and read cursors always use the authenticated session's identity. */
 public final class ContactMessageHandler implements MessageHandler<ContactRequestMessage> {
     private final SessionManager sessions;private final ContactDirectory directory;
     public ContactMessageHandler(SessionManager sessions,ContactDirectory directory){this.sessions=Objects.requireNonNull(sessions);this.directory=Objects.requireNonNull(directory);}
@@ -18,10 +18,12 @@ public final class ContactMessageHandler implements MessageHandler<ContactReques
         if(actor==null||sessions.find(actor).orElse(null)!=session){error(session,request,ErrorCode.NOT_AUTHENTICATED,"请先登录");return;}
         ContactResultMessage response;
         try{
-            request.validateFields();var snapshot=directory.find(actor,request.getPeer());
+            request.validateFields();var snapshot=request.isMarkRead()?directory.markRead(actor,request.getPeer(),request.getReadThroughSequence()):
+                    request.getPeer()==null?directory.list(actor,request.getAfterPeer()):directory.find(actor,request.getPeer());
             for(var entry:snapshot.messages())if(!actor.equals(entry.sender())&&!actor.equals(entry.receiver()))throw new IllegalStateException("Foreign conversation");
             var profiles=snapshot.contacts().stream().map(user->new UserSummary(user.username(),user.nickname(),sessions.find(user.username()).isPresent()?"ONLINE":"OFFLINE")).toList();
-            response=new ContactResultMessage(request.getMessageId(),request.getPeer(),ErrorCode.OK,"会话已加载",profiles,snapshot.messages());
+            response=new ContactResultMessage(request.getMessageId(),request.getPeer(),ErrorCode.OK,"会话已加载",profiles,snapshot.messages(),
+                    snapshot.latestSequences(),snapshot.readSequences(),snapshot.nextPeer());
         }catch(DatabaseOperationException failure){error(session,request,ErrorCode.DATABASE_ERROR,"会话加载失败，请稍后重试");return;}
         catch(IllegalArgumentException invalid){error(session,request,ErrorCode.INVALID_REQUEST,"账号不存在或请求无效，请核对完整账号");return;}
         catch(RuntimeException invalid){error(session,request,ErrorCode.INTERNAL_ERROR,"会话暂时无法加载");return;}

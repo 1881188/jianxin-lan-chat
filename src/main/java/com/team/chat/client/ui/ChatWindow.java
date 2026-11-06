@@ -50,9 +50,8 @@ public final class ChatWindow extends JFrame implements ClientEventListener {
     private final Map<String,ContactLoad> contactLoads=new HashMap<>();
     private final Set<String> restoredMessages=new HashSet<>(),historyLoaded=new HashSet<>();
     private final Set<String> profilesLoaded=new HashSet<>();
-    private HistoryRequestMessage recentHistoryRequest;
-    private boolean contactsLoading;
     private final Map<String, Integer> unread = new HashMap<>();
+    private final ConversationReadState conversationRead=new ConversationReadState();
     private final Map<String, String> drafts = new HashMap<>();
     private List<UserSummary> online = List.of();
     private ChatGateway gateway;
@@ -78,6 +77,9 @@ public final class ChatWindow extends JFrame implements ClientEventListener {
         login.addActionListener(e -> submitAuth(false)); register.addActionListener(e -> showRegistration());
         connect.addActionListener(e -> { if (connectionState == ClientConnectionState.DISCONNECTED) gateway.discoverAndConnect(); });
         addWindowListener(new WindowAdapter() { public void windowClosing(WindowEvent e) { releaseGateway(); dispose(); } });
+        addWindowFocusListener(new WindowAdapter(){public void windowGainedFocus(WindowEvent e){
+            if(!demo&&selected!=null&&connectionState==ClientConnectionState.AUTHENTICATED)requestContacts(selected,false);
+        }});
     }
     private JPanel buildLogin() {
         JPanel p = PostalArt.scene(new GridLayout(1,2,22,0),false);
@@ -127,6 +129,13 @@ public final class ChatWindow extends JFrame implements ClientEventListener {
         userList.setOpaque(false);userList.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         userList.setCellRenderer(new UserRenderer());
         userList.addListSelectionListener(e->{if(!e.getValueIsAdjusting()&&userList.getSelectedValue()!=null)select(userList.getSelectedValue().username());});
+        userList.addMouseListener(new MouseAdapter(){public void mouseClicked(MouseEvent e){
+            int index=userList.locationToIndex(e.getPoint());
+            if(index>=0&&userList.getCellBounds(index,index).contains(e.getPoint())){
+                String peer=people.get(index).username();
+                if(!demo&&Objects.equals(peer,selected))requestContacts(peer,false);
+            }
+        }});
         JScrollPane roster=scroll(userList);roster.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
         // Leave a few design pixels for per-row rounding at fractional desktop scales.
         canvas.place(roster,48,247,368,468);
@@ -142,7 +151,7 @@ public final class ChatWindow extends JFrame implements ClientEventListener {
             JPopupMenu menu=new JPopupMenu();
             JMenuItem identity=new JMenuItem((demo?"演示模式 · ":"已登录 · ")+currentUser);identity.setEnabled(false);menu.add(identity);menu.addSeparator();
             JMenuItem privateChat=new JMenuItem("按账号发起私聊");privateChat.addActionListener(a->promptPrivateChat());menu.add(privateChat);
-            JMenuItem h=new JMenuItem("查看历史");h.addActionListener(a->openHistory());menu.add(h);
+            JMenuItem h=new JMenuItem("查看更早记录（分页）");h.addActionListener(a->openHistory());menu.add(h);
             JMenuItem g=new JMenuItem("群聊空间");g.addActionListener(a->{if(groupWindow!=null){groupWindow.setVisible(true);groupWindow.toFront();}});menu.add(g);
             JMenuItem f=new JMenuItem("文件传输");f.addActionListener(a->{if(fileWindow!=null)fileWindow.showFor(selected);});menu.add(f);
             menu.addSeparator();
@@ -218,41 +227,39 @@ public final class ChatWindow extends JFrame implements ClientEventListener {
         composer.requestFocusInWindow();tell("已打开与 "+name(peer)+" 的对话，离线时也可以留言",false);
     }
     private void requestContacts(String peer,boolean open){
-        for(var pending:contactLoads.values())if(Objects.equals(peer,pending.request().getPeer())){
+        for(var pending:contactLoads.values())if(!pending.request().isMarkRead()&&Objects.equals(peer,pending.request().getPeer())){
             if(open)contactLoads.put(pending.request().getMessageId(),new ContactLoad(pending.request(),true));return;
         }
         if(contactLoads.size()>=8)return;
-        var request=new ContactRequestMessage(currentUser,peer);contactLoads.put(request.getMessageId(),new ContactLoad(request,open));
+        sendContactRequest(new ContactRequestMessage(currentUser,peer),open);
+    }
+    private void sendContactRequest(ContactRequestMessage request,boolean open){
+        String peer=request.getPeer();contactLoads.put(request.getMessageId(),new ContactLoad(request,open));
         try{gateway.requestContacts(request);}catch(RuntimeException unavailable){
-            contactLoads.remove(request.getMessageId());if(peer==null)contactsLoading=false;
+            contactLoads.remove(request.getMessageId());
             tell("联系人和最近会话暂未加载，请确认客户端与服务器均已更新",true);
         }
     }
     public void onContactResult(ContactResultMessage result){
         var pending=contactLoads.remove(result.getRequestId());if(pending==null)return;
-        if(pending.request().getPeer()==null)contactsLoading=false;
         if(!result.isSuccess()){tell(result.getMessage(),true);return;}
         for(var contact:result.getContacts()){knownContacts.put(contact.username(),contact);profilesLoaded.add(contact.username());}
+        conversationRead.apply(result);
         RecentPrivateMessages.merge(currentUser,history,restoredMessages,result.getMessages());
         if(result.getPeer()!=null)historyLoaded.add(result.getPeer());
         filterUsers();refreshHeading();
         if(pending.open())showPrivateTarget(result.getPeer());
-        else if(selected==null&&!result.getMessages().isEmpty()){
-            var entry=result.getMessages().get(0);showPrivateTarget(currentUser.equals(entry.sender())?entry.receiver():entry.sender());
-        }else if(selected==null&&!people.isEmpty())userList.setSelectedIndex(0);
         else if(selected!=null)renderMessages();
+        if(result.getPeer()!=null&&Objects.equals(selected,result.getPeer())&&isActive())markSelectedRead();
+        if(result.getNextPeer()!=null){
+            sendContactRequest(new ContactRequestMessage(currentUser,null,result.getNextPeer(),false,0),false);
+        }
     }
-    private void loadRecentMessages(String peer){
-        if(demo||historyLoaded.contains(peer)||connectionState!=ClientConnectionState.AUTHENTICATED)return;
-        if(recentHistoryRequest!=null){if(peer.equals(recentHistoryRequest.getPeerUsername()))return;gateway.cancelHistory(recentHistoryRequest.getMessageId());}
-        recentHistoryRequest=new HistoryRequestMessage(currentUser,MessageType.PRIVATE_CHAT,peer,0,30,null);
-        try{gateway.requestHistory(recentHistoryRequest);}catch(RuntimeException unavailable){recentHistoryRequest=null;}
-    }
-    public void onHistoryResult(HistoryResultMessage result){
-        if(recentHistoryRequest==null||!recentHistoryRequest.getMessageId().equals(result.getRequestId()))return;
-        recentHistoryRequest=null;if(!result.isSuccess()){tell(result.getMessage(),true);return;}
-        historyLoaded.add(result.getPeerUsername());RecentPrivateMessages.merge(currentUser,history,restoredMessages,result.getEntries());
-        filterUsers();if(Objects.equals(selected,result.getPeerUsername()))renderMessages();
+    private void markSelectedRead(){
+        if(demo||selected==null||!isActive()||!historyLoaded.contains(selected)||!conversationRead.unread(selected)
+                ||connectionState!=ClientConnectionState.AUTHENTICATED||contactLoads.size()>=8)return;
+        for(var load:contactLoads.values())if(load.request().isMarkRead()&&selected.equals(load.request().getPeer()))return;
+        sendContactRequest(new ContactRequestMessage(currentUser,selected,null,true,conversationRead.through(selected)),false);
     }
     private void openHistory(){
         if(connectionState!=ClientConnectionState.AUTHENTICATED){tell("请先重新登录",true);return;}
@@ -276,10 +283,9 @@ public final class ChatWindow extends JFrame implements ClientEventListener {
     }
     private void releaseGateway() {
         if(deliveryReceiver!=null){deliveryReceiver.close();deliveryReceiver=null;}
-        deliveryInbox.clear();deliveryReceipts.clear();serverSaved.clear();knownContacts.clear();
-        if(gateway!=null){for(var load:contactLoads.values())gateway.cancelContacts(load.request().getMessageId());
-            if(recentHistoryRequest!=null)gateway.cancelHistory(recentHistoryRequest.getMessageId());}
-        contactLoads.clear();recentHistoryRequest=null;contactsLoading=false;restoredMessages.clear();historyLoaded.clear();profilesLoaded.clear();
+        deliveryInbox.clear();deliveryReceipts.clear();serverSaved.clear();knownContacts.clear();conversationRead.clear();
+        if(gateway!=null)for(var load:contactLoads.values())gateway.cancelContacts(load.request().getMessageId());
+        contactLoads.clear();restoredMessages.clear();historyLoaded.clear();profilesLoaded.clear();
         if(fileWindow!=null){fileWindow.dispose();fileWindow=null;}
         if(historyWindow!=null){historyWindow.dispose();historyWindow=null;}
         if(groupWindow!=null){groupWindow.dispose();groupWindow=null;}
@@ -323,18 +329,23 @@ public final class ChatWindow extends JFrame implements ClientEventListener {
     }
     public void onRegisterResult(ResultMessage result){finishAuth();loginNotice.setText(result.isSuccess()?"注册成功，请点击登录进入空间":result.getMessage());}
     public void onLoginResult(ResultMessage result){finishAuth();if(!result.isSuccess()){loginNotice.setText(result.getMessage());return;}password.setText("");profileName.setText(currentUser);profileName.setToolTipText(currentUser);groupWindow=new GroupChatWindow(this,gateway,currentUser,demo);fileWindow=new FileTransferWindow(this,gateway,demo);cards.show(root,"main");tell(demo?"演示模式 · 消息不会保存到服务器":"已登录。发送成功仅代表请求已提交，送达状态等待服务端确认。",false);
-        if(!demo){contactsLoading=true;requestContacts(null,false);}
+        if(!demo)requestContacts(null,false);
         if(!demo)deliveryReceiver=new DeliveryReceiver(gateway,currentUser,this::acceptDelivery,groupWindow::applyDeliveryGroups,text->tell(text,false));
     }
     private boolean acceptDelivery(DeliveryItem item) {
         if(connectionState!=ClientConnectionState.AUTHENTICATED||!item.recipient().equals(currentUser))return false;
         if(item.message() instanceof GroupMessage group&&(groupWindow==null||!groupWindow.permitsDelivery(group.getGroupId())))return false;
-        return deliveryInbox.receive(item,message->{
+        boolean accepted=deliveryInbox.receive(item,message->{
             if(message instanceof PrivateMessage privateMessage){saveMessage(privateMessage,true);return true;}
             return groupWindow.acceptDelivery((GroupMessage)message);
         });
+        if(accepted&&item.message() instanceof PrivateMessage privateMessage){
+            conversationRead.observe(privateMessage.getSender(),item.sequence());userList.repaint();
+            if(Objects.equals(selected,privateMessage.getSender()))markSelectedRead();
+        }
+        return accepted;
     }
-    public void onOnlineUsersChanged(List<UserSummary> users){online=List.copyOf(users);users.forEach(user->profilesLoaded.add(user.username()));filterUsers();if(!contactsLoading&&selected==null&&!people.isEmpty())userList.setSelectedIndex(0);refreshHeading();}
+    public void onOnlineUsersChanged(List<UserSummary> users){online=List.copyOf(users);users.forEach(user->profilesLoaded.add(user.username()));filterUsers();if(demo&&selected==null&&!people.isEmpty())userList.setSelectedIndex(0);refreshHeading();}
     private void filterUsers(){
         String term=search.getText().strip().toLowerCase(Locale.ROOT);String keep=selected;people.clear();
         for(var u:online)knownContacts.put(u.username(),u);
@@ -343,7 +354,7 @@ public final class ChatWindow extends JFrame implements ClientEventListener {
         countLabel.setText("在线伙伴  "+online.stream().filter(u->!u.username().equals(currentUser)).count());
         for(int i=0;i<people.size();i++)if(people.get(i).username().equals(keep)){userList.setSelectedIndex(i);break;}
     }
-    private void select(String user){if(java.util.Objects.equals(selected,user))return;stickerComposer.clearSticker();if(selected!=null)drafts.put(selected,composer.getText());selected=user;unread.remove(user);composer.setText(drafts.getOrDefault(user,""));refreshHeading();renderMessages();userList.repaint();if(user!=null)loadRecentMessages(user);}
+    private void select(String user){if(java.util.Objects.equals(selected,user))return;stickerComposer.clearSticker();if(selected!=null)drafts.put(selected,composer.getText());selected=user;unread.remove(user);composer.setText(drafts.getOrDefault(user,""));refreshHeading();renderMessages();userList.repaint();if(user!=null&&!demo)requestContacts(user,false);}
     private String name(String user){var known=knownContacts.get(user);return known==null?user:known.nickname();}
     private void refreshHeading(){
         boolean available=selected!=null&&online.stream().anyMatch(u->u.username().equals(selected));
@@ -375,10 +386,10 @@ public final class ChatWindow extends JFrame implements ClientEventListener {
         if(previous==null||!"DELIVERED".equals(previous.getDeliveryStatus())||!"PENDING".equals(message.getDeliveryStatus()))conversation.put(message.getMessageId(),message);
         if(conversation.size()>500)conversation.remove(conversation.keySet().iterator().next());
         boolean sample=gateway instanceof MockChatGateway mock&&mock.isSampleMessage(message.getMessageId());
-        if(!outgoing&&(fresh||delivery)&&!peer.equals(selected)&&!sample)unread.merge(peer,1,Integer::sum);
+        if(demo&&!outgoing&&(fresh||delivery)&&!peer.equals(selected)&&!sample)unread.merge(peer,1,Integer::sum);
         if(peer.equals(selected))renderMessages();filterUsers();userList.repaint();
         if(!demo&&!profilesLoaded.contains(peer))requestContacts(peer,false);
-        if(selected==null&&!outgoing){userList.setSelectedValue(knownContacts.get(peer),true);select(peer);}
+        if(demo&&selected==null&&!outgoing){userList.setSelectedValue(knownContacts.get(peer),true);select(peer);}
     }
 
     private void renderMessages(){renderMessages(true);}
@@ -394,23 +405,27 @@ public final class ChatWindow extends JFrame implements ClientEventListener {
             if(selected!=null){JButton hello=button("让小狐狸替你打个招呼",false);hello.addActionListener(e->stickerComposer.select(com.team.chat.client.sticker.StickerCatalog.GREETING));empty.add(hello);}
             empty.setAlignmentX(0);messages.add(empty);
         }else{
-            String previousSender=null;
+            String previousSender=null,previousDay=null;
             for(var m:conversation.values().stream().sorted(java.util.Comparator.comparingLong(PrivateMessage::getTimestamp).thenComparing(PrivateMessage::getMessageId)).toList()){
                 boolean own=m.getSender().equals(currentUser);
+                String day=MessageDates.day(m.getTimestamp());
+                if(!day.equals(previousDay)){
+                    JLabel date=label(day,12,new Color(0x776A85));date.setBorder(new EmptyBorder(px(10),px(12),px(16),px(12)));
+                    date.setAlignmentX(.5f);messages.add(date);previousDay=day;previousSender=null;
+                }
                 boolean sticker=com.team.chat.client.sticker.StickerCatalog.parse(m.getContent()).isPresent();
                 boolean continuation=sticker&&m.getSender().equals(previousSender);
                 JPanel row=clear(new BorderLayout());row.setAlignmentX(0);
                 row.setBorder(new EmptyBorder(0,0,sticker?0:px(16),0));
                 int available=Math.max(px(160),Math.min(px(670),messageScroll.getViewport().getWidth()-px(190)));
                 JComponent bubble=MessageContent.view(m.getContent(),own,available,workspaceScale);
-                String messageTime=DateTimeFormatter.ofPattern("HH:mm").format(Instant.ofEpochMilli(m.getTimestamp()).atZone(ZoneId.systemDefault()));
-                bubble.setToolTipText(messageTime+" · "+(own?deliveryLabel(m):name(m.getSender())));
+                bubble.setToolTipText(MessageDates.full(m.getTimestamp())+" · "+(own?deliveryLabel(m):name(m.getSender())));
                 JPanel body=clearColumn();body.add(bubble);
                 if(!sticker){
                     JLabel time=label(DateTimeFormatter.ofPattern("HH:mm").format(Instant.ofEpochMilli(m.getTimestamp()).atZone(ZoneId.systemDefault())),12,new Color(0x91859F));
                     time.setFont(font(Font.PLAIN,px(18)));time.setBorder(new EmptyBorder(px(2),px(24),0,px(20)));
                     if(own)time.setHorizontalAlignment(SwingConstants.RIGHT);
-                    time.setToolTipText(own?deliveryLabel(m):name(m.getSender()));
+                    time.setToolTipText(MessageDates.full(m.getTimestamp())+" · "+(own?deliveryLabel(m):name(m.getSender())));
                     time.setPreferredSize(new Dimension(bubble.getPreferredSize().width,px(22)));
                     time.setMinimumSize(time.getPreferredSize());time.setMaximumSize(time.getPreferredSize());body.add(time);
                 }
@@ -474,8 +489,9 @@ public final class ChatWindow extends JFrame implements ClientEventListener {
             JLabel snippet=label(summary,12,new Color(0xD8D0E2));snippet.setFont(new Font("SimSun",Font.PLAIN,px(22)));
             snippet.setMaximumSize(new Dimension(Integer.MAX_VALUE,px(31)));text.add(snippet);
             row.add(text);int n=unread.getOrDefault(u.username(),0);
-            if(n>0){time.setText(n>99?"99+":String.valueOf(n));time.setForeground(new Color(0xFFF7EB));time.setOpaque(true);time.setBackground(new Color(0xAD563E));time.setBorder(new EmptyBorder(0,px(5),0,px(5)));row.setToolTipText(n+" 条未读消息");}
-            row.getAccessibleContext().setAccessibleName(u.nickname()+"，"+summary+(n>0?"，"+n+"条未读":""));
+            boolean hasUnread=n>0||conversationRead.unread(u.username());
+            if(hasUnread){time.setIcon(new UnreadDot(px(14)));time.setIconTextGap(px(8));time.setToolTipText("有未读消息，打开会话后清除");row.setToolTipText("有未读消息，打开会话后清除");}
+            row.getAccessibleContext().setAccessibleName(u.nickname()+"，"+summary+(hasUnread?"，有未读消息":""));
             return row;
         }
     }

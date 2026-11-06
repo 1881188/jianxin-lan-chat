@@ -35,7 +35,7 @@ final class HistoryWindow extends JDialog implements ClientEventListener {
         JPanel root = PostalArt.scene(new BorderLayout(0,14),false);root.setBorder(new EmptyBorder(46,18,18,18));
         JPanel header = card(new BorderLayout(16, 0), SURFACE); header.setBorder(new EmptyBorder(24, 26, 22, 26));
         JPanel titles = vertical(SURFACE);titles.add(badge("回顾每一次交流"));gap(titles,14); titles.add(label(type == MessageType.PRIVATE_CHAT ? "与 " + peer + " 的历史" : "群 " + group + " · 历史消息", 23, TEXT));
-        gap(titles, 9); titles.add(label(demo ? "演示历史 · 不代表数据库内容" : "从旧到新排列 · 历史记录不代表已读", 12, MUTED));
+        gap(titles, 9); titles.add(label(demo ? "演示历史 · 不代表数据库内容" : "主聊天显示最近对话；这里可分页查看更早记录 · 查询不清除未读", 12, MUTED));
         header.add(titles); JPanel historyAction=panel(new GridBagLayout(),SURFACE);historyAction.add(earlier);header.add(historyAction, BorderLayout.EAST); root.add(header, BorderLayout.NORTH);
         list.setBackground(SURFACE); list.setBorder(new EmptyBorder(15, 20, 15, 20));
         list.setCellRenderer((items, entry, index, selected, focus) -> {

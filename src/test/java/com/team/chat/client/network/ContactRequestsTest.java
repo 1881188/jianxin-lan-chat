@@ -32,4 +32,11 @@ class ContactRequestsTest {
             var copy=(ContactResultMessage)IncomingMessages.validate(in.readObject());assertEquals("小红",copy.getContacts().get(0).nickname());}
         assertThrows(IOException.class,()->IncomingMessages.validate(request));
     }
+    @Test void contactPageProgressUsesDatabaseOrderForSupplementaryAccountCharacters()throws Exception{
+        var request=new ContactRequestMessage("alice",null,"\uE000",false,0);var pending=new ContactRequests();pending.add(request);
+        var users=new ArrayList<UserSummary>();
+        for(int i=0;i<ContactRequestMessage.MAX_CONTACTS;i++)users.add(new UserSummary("\uD83D\uDE00"+i,"昵称","OFFLINE"));
+        var result=new ContactResultMessage(request.getMessageId(),null,ErrorCode.OK,"ok",users,List.of(),new long[users.size()],new long[users.size()],users.get(users.size()-1).username());
+        assertTrue(pending.accept(result,"alice"));
+    }
 }

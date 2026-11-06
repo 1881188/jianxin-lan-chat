@@ -30,8 +30,30 @@ class ProductionContactTest {
         client.login("alice","test-only");assertTrue(((ResultMessage)probe.await("login").value()).isSuccess());return probe;
     }
     ContactResultMessage query(ChatClient client,ClientProbe probe,String peer)throws Exception{
-        var request=new ContactRequestMessage("forged-bob",peer);client.requestContacts(request);
+        return request(client,probe,new ContactRequestMessage("forged-bob",peer));
+    }
+    ContactResultMessage request(ChatClient client,ClientProbe probe,ContactRequestMessage request)throws Exception{
+        client.requestContacts(request);
         var result=(ContactResultMessage)probe.await("contacts").value();assertEquals(request.getMessageId(),result.getRequestId());return result;
+    }
+    @Test void realProtocolPersistsEmptyContactsAndReadIsSeparateFromDeliveryConfirmation()throws Exception{
+        var store=new JdbcDeliveryStore(db);var first=store.savePrivate(new PrivateMessage("bob","alice","unread"));
+        store.acknowledge("alice",new long[]{first.sequence()});
+        try(var alice=new ChatClient()){
+            var probe=login(alice);var listed=query(alice,probe,(String)null);assertEquals(first.sequence(),listed.getLatestSequences()[0]);assertEquals(0,listed.getReadSequences()[0]);
+            query(alice,probe,"carol");
+            var second=store.savePrivate(new PrivateMessage("bob","alice","newer"));
+            var read=request(alice,probe,new ContactRequestMessage("forged-carol","bob",null,true,first.sequence()));
+            assertTrue(read.isSuccess());assertEquals(first.sequence(),read.getReadSequences()[0]);assertEquals(second.sequence(),read.getLatestSequences()[0]);
+            assertEquals(1,store.pending("alice",30,0,0).items().size());
+            assertEquals(ErrorCode.INVALID_REQUEST,request(alice,probe,new ContactRequestMessage("bob","carol",null,true,first.sequence())).getCode());
+        }
+        try(var alice=new ChatClient()){
+            var probe=login(alice);var restored=query(alice,probe,(String)null);
+            assertEquals(List.of("bob","carol"),restored.getContacts().stream().map(UserSummary::username).toList());
+            assertEquals(first.sequence(),restored.getReadSequences()[0]);
+            assertEquals(0,restored.getLatestSequences()[1]);
+        }
     }
     @Test void exactOfflineLookupReturnsRealNicknameWithoutPeerEverLoggingIn()throws Exception{
         try(var alice=new ChatClient()){

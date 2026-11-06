@@ -17,7 +17,7 @@ class SchemaInitializerTest {
     @TempDir Path tempDirectory;
 
     @Test
-    void createsTheSixTablesAndCanRunTwice() throws Exception {
+    void createsTheTablesAndCanRunTwice() throws Exception {
         DatabaseManager manager = new DatabaseManager(tempDirectory.resolve("chat.db"));
         SchemaInitializer initializer = new SchemaInitializer(manager, Path.of("sql", "init.sql"));
 
@@ -33,7 +33,7 @@ class SchemaInitializerTest {
                     tables.add(result.getString(1));
                 }
             }
-            assertEquals(Set.of("chat_group", "file_record", "group_member", "message", "user", "message_delivery"), tables);
+            assertEquals(Set.of("chat_group", "file_record", "group_member", "message", "user", "message_delivery", "private_contact"), tables);
             try (ResultSet result = statement.executeQuery("PRAGMA foreign_keys")) {
                 assertEquals(1, result.getInt(1));
             }

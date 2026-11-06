@@ -3,6 +3,7 @@ package com.team.chat.client.network;
 import com.team.chat.common.model.*;
 import com.team.chat.common.protocol.ErrorCode;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.*;
 
 /** Access under ChatClient.guard; late replies cannot populate another connection's contacts/history. */
@@ -13,6 +14,10 @@ final class ContactRequests {
     boolean accept(ContactResultMessage result,String username)throws IOException{
         var request=pending.remove(result.getRequestId());if(request==null)return false;
         if(username==null||!Objects.equals(request.getPeer(),result.getPeer()))throw new IOException("联系人响应目标不匹配");
+        // Match SQLite BINARY's UTF-8 order, including supplementary characters in account names.
+        if(result.getNextPeer()!=null&&request.getAfterPeer()!=null&&Arrays.compareUnsigned(
+                result.getNextPeer().getBytes(StandardCharsets.UTF_8),request.getAfterPeer().getBytes(StandardCharsets.UTF_8))<=0)
+            throw new IOException("联系人分页游标未前进");
         var users=new HashSet<String>();for(var user:result.getContacts()){if(user.username().equals(username))throw new IOException("联系人响应包含本人");users.add(user.username());}
         for(var entry:result.getMessages()){
             String peer=username.equals(entry.sender())?entry.receiver():username.equals(entry.receiver())?entry.sender():null;

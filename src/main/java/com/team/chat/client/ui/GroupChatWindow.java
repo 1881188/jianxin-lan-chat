@@ -267,7 +267,7 @@ final class GroupChatWindow extends JDialog implements ClientEventListener {
             boolean own = self.equals(message.getSender());
             JPanel row = panel(new BorderLayout(), SURFACE); row.setOpaque(false); row.setBorder(new EmptyBorder(0, 0, 18, 0));
             JPanel body = vertical(SURFACE); body.setOpaque(false);
-            String time = DateTimeFormatter.ofPattern("HH:mm").format(Instant.ofEpochMilli(message.getTimestamp()).atZone(ZoneId.systemDefault()));
+            String time = MessageDates.full(message.getTimestamp());
             body.add(label((own ? "我" : message.getSender()) + "   " + time, 11, MUTED)); gap(body, 7);
             JComponent bubble=MessageContent.view(message.getContent(),own,350);body.add(bubble);
             if (own) { gap(body, 5); body.add(label(demo ? "演示回显" : "服务器已保存 · 不代表全员送达或已读", 10, MUTED)); }

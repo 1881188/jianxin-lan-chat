@@ -17,7 +17,18 @@ class ContactProtocolTest {
         var user=new UserSummary("bob","小红","OFFLINE");
         assertThrows(IllegalArgumentException.class,()->new ContactResultMessage(id(),"bob",ErrorCode.INVALID_REQUEST,"x",List.of(user),List.of()));
         assertThrows(IllegalArgumentException.class,()->new ContactResultMessage(id(),"carol",ErrorCode.OK,"x",List.of(user),List.of()));
-        assertThrows(IllegalArgumentException.class,()->new ContactResultMessage(id(),null,ErrorCode.OK,"x",List.of(user),List.of()));
+        assertDoesNotThrow(()->new ContactResultMessage(id(),null,ErrorCode.OK,"x",List.of(user),List.of()));
+    }
+    @Test void readCursorsAndPaginationHaveStrictBoundsAndDefensiveCopies(){
+        assertThrows(IllegalArgumentException.class,()->new ContactRequestMessage("alice",null,null,true,1));
+        assertThrows(IllegalArgumentException.class,()->new ContactRequestMessage("alice","bob","bob",false,0));
+        assertThrows(IllegalArgumentException.class,()->new ContactRequestMessage("alice","bob",null,false,1));
+        var profiles=List.of(new UserSummary("bob","小红","OFFLINE"));long[] latest={8},read={5};
+        var result=new ContactResultMessage(id(),"bob",ErrorCode.OK,"ok",profiles,List.of(),latest,read,null);
+        latest[0]=0;read[0]=0;assertEquals(8,result.getLatestSequences()[0]);assertEquals(5,result.getReadSequences()[0]);
+        result.getReadSequences()[0]=99;assertEquals(5,result.getReadSequences()[0]);
+        assertThrows(IllegalArgumentException.class,()->new ContactResultMessage(id(),"bob",ErrorCode.OK,"ok",profiles,List.of(),new long[0],new long[]{0},null));
+        assertThrows(IllegalArgumentException.class,()->new ContactResultMessage(id(),null,ErrorCode.OK,"ok",profiles,List.of(),new long[]{0},new long[]{0},"bob"));
     }
     @Test void responseCopiesBoundedProfileListsAndRejectsDuplicatesOrForeignKinds(){
         var profiles=new ArrayList<>(List.of(new UserSummary("bob","小红","OFFLINE")));
