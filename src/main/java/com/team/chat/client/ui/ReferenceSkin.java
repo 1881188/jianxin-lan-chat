@@ -33,6 +33,11 @@ final class ReferenceSkin {
 
     private ReferenceSkin() { }
 
+    /** The same unprinted cream stock used by the main chat, for native dialog controls. */
+    static void paperTexture(Graphics2D graphics, int width, int height) {
+        graphics.drawImage(Scene.IMAGE,0,0,width,height,610,240,1150,505,null);
+    }
+
     /** Returns an independent graphics context; the caller must dispose it. */
     static Graphics2D quality(Graphics graphics) {
         Graphics2D g = (Graphics2D) graphics.create();
@@ -159,12 +164,16 @@ final class ReferenceSkin {
      * All methods, like other Swing component mutations, should run on the event dispatch thread.
      */
     static final class Canvas extends JPanel implements LayoutManager {
+        private final boolean group;
         private final Map<Component, Rectangle> placements = new IdentityHashMap<>();
         private final List<DoubleConsumer> scaleListeners = new ArrayList<>();
         private double currentScale = 1.;
 
-        Canvas() {
+        Canvas() { this(false); }
+
+        Canvas(boolean group) {
             super(null);
+            this.group = group;
             setLayout(this);
             setOpaque(true);
             setBackground(LETTERBOX);
@@ -190,7 +199,7 @@ final class ReferenceSkin {
 
         @Override protected void paintComponent(Graphics graphics) {
             super.paintComponent(graphics);
-            paintScene(this, graphics);
+            paintScene(this, graphics, group);
         }
 
         @Override public void addLayoutComponent(String name, Component component) { }
@@ -232,6 +241,10 @@ final class ReferenceSkin {
     }
 
     private static void paintScene(Container component, Graphics graphics) {
+        paintScene(component, graphics, false);
+    }
+
+    private static void paintScene(Container component, Graphics graphics, boolean group) {
         View view = view(component);
         if (view.scale <= 0) return;
         Graphics2D g = quality(graphics);
@@ -239,7 +252,7 @@ final class ReferenceSkin {
             // The landscape and the sidebar share the approved outer corner silhouette.
             // The scene fills a rectangular canvas. Paper edges and any inner
             // corner treatment are drawn in the artwork, without an outer mask.
-            g.drawImage(Scene.IMAGE, view.x, view.y,
+            g.drawImage(group ? GroupScene.IMAGE : Scene.IMAGE, view.x, view.y,
                     (int) Math.round(DESIGN_WIDTH * view.scale),
                     (int) Math.round(DESIGN_HEIGHT * view.scale), null);
         } finally {
@@ -341,7 +354,10 @@ final class ReferenceSkin {
 
     // Separate lazy holders allow layout code to load independently while assets are being prepared.
     private static final class Scene {
-        private static final BufferedImage IMAGE = load("reference-scene-v6.png");
+        private static final BufferedImage IMAGE = load("reference-scene-v7.png");
+    }
+    private static final class GroupScene {
+        private static final BufferedImage IMAGE = load("reference-group-scene-v1.png");
     }
     private static final class Avatars {
         private static final BufferedImage[] IMAGES = grid("reference-avatars-v3.png");

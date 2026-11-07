@@ -30,9 +30,19 @@ final class GroupChatWindow extends JDialog implements ClientEventListener {
     private final JLabel notice = label(" ", 12, MUTED);
     private final JPanel messages = paperColumn();
     private final JScrollPane messageScroll = scroll(messages);
-    private final JTextArea composer = new JTextArea(2, 25);
+    private final JTextArea composer = new JTextArea(1, 25){
+        @Override protected void paintComponent(Graphics graphics){
+            super.paintComponent(graphics);
+            if(getText().isEmpty()){
+                Graphics2D g=ReferenceSkin.quality(graphics);g.setFont(getFont());g.setColor(new Color(0x92839B));
+                g.drawString("写给大家的话…",getInsets().left,getInsets().top+g.getFontMetrics().getAscent());g.dispose();
+            }
+        }
+    };
     private final StickerComposer stickerComposer = new StickerComposer(composer);
-    private final JButton send = button("发送到群聊  ↗", true);
+    private final JButton send = ReferenceControls.button("发送群消息", "发送");
+    private final JLabel groupAvatar = new JLabel();
+    private double uiScale=1.;
     private GroupConversationStore.Conversation selected;
     private final java.util.Map<Long, String> pending = new java.util.HashMap<>();
     private final java.util.Map<Long, Timer> timeouts = new java.util.HashMap<>();
@@ -48,7 +58,7 @@ final class GroupChatWindow extends JDialog implements ClientEventListener {
     private GroupRequestMessage managementPending;
     private final java.util.Set<Long> revoked = new java.util.HashSet<>();
     private final JButton create = button("＋ 创建群",false), join = button("按群号加入",false),
-            refresh = button("刷新我的群",false), members = button("查看成员",false),
+            refresh = ReferenceControls.button("刷新群列表","刷新"), members = button("查看成员",false),
             leave = button("退出群聊",false), disband = button("解散群聊",false);
 
     GroupChatWindow(JFrame owner, ChatGateway gateway, String self, boolean demo) {
@@ -58,68 +68,70 @@ final class GroupChatWindow extends JDialog implements ClientEventListener {
         this(owner,gateway,self,demo,attachments,null);
     }
     GroupChatWindow(JFrame owner,ChatGateway gateway,String self,boolean demo,com.team.chat.client.file.ClientAttachments attachments,PeopleDirectory directory){
-        super(owner, "见信 · 群聊空间", false);
+        super(owner, "见信 / 纸城邮局 · 群聊", false);
         this.gateway = gateway; this.self = self; this.demo = demo;this.attachments=attachments;
         this.directory=directory==null?new PeopleDirectory(gateway,self,demo):directory;ownsDirectory=directory==null;this.directory.onChange(peopleRefresh);
         setDefaultCloseOperation(HIDE_ON_CLOSE);
-        setSize(1080, 740); setMinimumSize(new Dimension(900, 640)); setLocationRelativeTo(owner);
-        JPanel root = PostalArt.scene(new BorderLayout(0,0),false); root.setBorder(new EmptyBorder(54,18,18,18));
-        JPanel side = PostalArt.sidebar(new BorderLayout(0, 20));
-        side.setPreferredSize(new Dimension(250, 0)); side.setBorder(new EmptyBorder(28, 22, 22, 22));
-        JPanel heading = clearColumn();
-        heading.add(badge("一起聊点什么")); gap(heading, 18);
-        heading.add(label("群聊空间", 25, Color.WHITE)); gap(heading, 10);
-        heading.add(label(demo ? "演示群 · 模拟消息" : "我的群会话", 12, new Color(0xCDD2E0))); gap(heading, 24);
-        create.addActionListener(e -> createGroup());
-        join.addActionListener(e -> joinGroup());
-        refresh.addActionListener(e -> refreshMemberships());
-        for(JButton action:List.of(create,join,refresh)) { action.setAlignmentX(0);heading.add(action);gap(heading,8); }
-        side.add(heading, BorderLayout.NORTH);
-        groups.setBackground(PostalArt.NAVY);groups.setOpaque(false); groups.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-        groups.setFixedCellHeight(80);
-        groups.setCellRenderer((list, value, index, chosen, focused) -> {
-            JPanel row = chosen?card(new BorderLayout(12,0),PALE):clear(new BorderLayout(12,0));
-            row.setBorder(new EmptyBorder(14, 10, 14, 8)); row.add(new Avatar("群", 42, PALE), BorderLayout.WEST);
-            JPanel text = clearColumn(); text.add(label(value.title, 14, chosen?TEXT:Color.WHITE)); gap(text, 6);
-            var last=value.messages.values().stream().max(java.util.Comparator.comparingLong(GroupMessage::getTimestamp).thenComparing(GroupMessage::getMessageId)).orElse(null);
-            String preview=last==null?"暂无消息":(self.equals(last.getSender())?"我":this.directory.name(last.getSender()))+"："+
-                    AttachmentReference.parse(last.getContent()).map(ref->"[文件] "+ref.name()).orElse(com.team.chat.client.sticker.StickerCatalog.summary(last.getContent())).replace('\n',' ');
-            if(preview.length()>24)preview=preview.substring(0,24)+"…";var snippet=label(preview,11,chosen?MUTED:new Color(0xCDD2E0));snippet.putClientProperty("html.disable",true);text.add(snippet);
-            row.add(text);
-            if(unread(value.id)){JLabel dot=new JLabel(new UnreadDot(14));dot.setToolTipText("群里有未读消息，打开这个群后清除");row.add(dot,BorderLayout.EAST);}
-            row.getAccessibleContext().setAccessibleName(value.title+(unread(value.id)?"，有未读消息":""));return row;
-        });
+        setMinimumSize(new Dimension(1040,728));
+        Rectangle usable=GraphicsEnvironment.getLocalGraphicsEnvironment().getMaximumWindowBounds();
+        double initialScale=Math.min(1,Math.min((usable.width-70)/1536.,(usable.height-75)/1024.));
+        setSize((int)(1536*initialScale)+16,(int)(1024*initialScale)+39);setLocationRelativeTo(owner);
+        ReferenceSkin.Canvas root=new ReferenceSkin.Canvas(true);
+        JLabel workspaceTitle=label("我的群聊",40,Color.WHITE);
+        root.place(workspaceTitle,48,106,255,66);
+        JComponent waves=new JComponent(){protected void paintComponent(Graphics graphics){
+            Graphics2D g=ReferenceSkin.quality(graphics);g.setColor(new Color(0xE2DCE7));g.setStroke(new BasicStroke(Math.max(.7f,(float)uiScale)));
+            for(int i=0;i<4;i++){java.awt.geom.Path2D wave=new java.awt.geom.Path2D.Double();double y=17+i*11;
+                wave.moveTo(2*uiScale,y*uiScale);wave.curveTo(23*uiScale,(y-17)*uiScale,30*uiScale,(y+4)*uiScale,55*uiScale,(y-14)*uiScale);g.draw(wave);}g.dispose();
+        }};root.place(waves,316,112,58,62);
+        create.addActionListener(e -> createGroup());join.addActionListener(e -> joinGroup());refresh.addActionListener(e -> refreshMemberships());
+        root.place(create,34,187,164,58);root.place(join,204,187,178,58);root.place(refresh,42,253,128,42);
+        refresh.setForeground(new Color(0xF8F1EA));
+        groups.setBackground(PostalArt.NAVY);groups.setOpaque(false);groups.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+        groups.setCellRenderer((list,value,index,chosen,focused)->groupRow(value,index,chosen));
         groups.addListSelectionListener(e -> { if (!e.getValueIsAdjusting()) select(groups.getSelectedValue()); });
-        side.add(scroll(groups)); side.add(label("群列表以服务器确认为准", 11, new Color(0xCDD2E0)), BorderLayout.SOUTH);
-        root.add(side, BorderLayout.WEST);
-        JPanel main = PostalArt.sheet(new BorderLayout(0,8),true);main.setBorder(new EmptyBorder(8,10,10,12));
-        JPanel top = clearColumn(); top.setOpaque(false);top.setBorder(new EmptyBorder(25, 28, 22, 28));
-        top.add(title); gap(top, 8); top.add(subtitle);
-        JPanel header = clear(new BorderLayout()); header.add(top);
-        JButton history = button("查找记录", false);
-        history.addActionListener(e -> {
-            if (!authenticated || selected == null) { notice.setText("请先登录并选择群会话"); return; }
+        JScrollPane roster=scroll(groups);roster.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
+        root.place(roster,27,309,361,483);
+        root.place(groupAvatar,429,106,86,86);root.place(title,541,110,303,46);root.place(subtitle,543,158,305,32);
+        JButton history=button("查找记录",false);
+        history.addActionListener(e->{
+            if(!authenticated||selected==null){notice.setText("请先登录并选择群会话");return;}
             long id=selected.id;if(historyQuery!=null)historyQuery.dispose();
             historyQuery=new HistorySearchWindow(this,gateway,self,MessageType.GROUP_CHAT,null,id,this.directory,entry->jumpTo(id,entry));historyQuery.open();
         });
-        JPanel headerActions = clear(new FlowLayout(FlowLayout.LEFT, 6, 4));
-        members.addActionListener(e -> requestSelected(GroupAction.MEMBERS));
-        leave.addActionListener(e -> confirmRemoval(false));
-        disband.addActionListener(e -> confirmRemoval(true));
-        for(JButton action:List.of(history,members,leave,disband))headerActions.add(action);
-        header.add(headerActions, BorderLayout.SOUTH); main.add(header, BorderLayout.NORTH);
-        messages.setBorder(new EmptyBorder(20, 22, 16, 18));var conversationArea=clear(new BorderLayout());var pages=clear(new FlowLayout(FlowLayout.CENTER,10,5));pages.add(older);pages.add(latest);conversationArea.add(pages,BorderLayout.NORTH);conversationArea.add(messageScroll);main.add(conversationArea);
-        older.addActionListener(e->loadOlder());latest.addActionListener(e->returnLatest());latest.setVisible(false);older.setEnabled(false);
-        JPanel bottom = card(new BorderLayout(0, 12), SURFACE); bottom.setBorder(new EmptyBorder(15, 22, 18, 22));
-        notice.setToolTipText("通用错误无法关联某条消息；请勿把服务器回显理解为全体成员已读。"); bottom.add(notice, BorderLayout.NORTH);
-        composer.setFont(font(Font.PLAIN, 15)); composer.setLineWrap(true); composer.setWrapStyleWord(true);
-        composer.setForeground(TEXT); composer.setBackground(SURFACE);composer.setOpaque(false); composer.setBorder(new EmptyBorder(8, 8, 8, 8)); bottom.add(stickerComposer);
-        JPanel actions = clear(new BorderLayout());
-        JButton stickers=button("表情包",false);stickers.addActionListener(e->stickerComposer.showPicker(stickers));
-        JButton attach=button("发送附件",false);attach.addActionListener(e->{if(selected==null)notice.setText("请先选择群聊");
-            else AttachmentCards.chooseUpload(this,attachments,new AttachmentTarget(MessageType.GROUP_CHAT,null,selected.id));});
-        JPanel left=clear(new FlowLayout(FlowLayout.LEFT,8,0));left.add(stickers);left.add(attach);actions.add(left,BorderLayout.WEST);actions.add(send, BorderLayout.EAST);
-        bottom.add(actions, BorderLayout.SOUTH); main.add(bottom, BorderLayout.SOUTH); root.add(main); setContentPane(root);
+        members.addActionListener(e->requestSelected(GroupAction.MEMBERS));leave.addActionListener(e->confirmRemoval(false));disband.addActionListener(e->confirmRemoval(true));
+        root.place(members,852,119,157,57);root.place(history,1017,119,157,57);
+        root.place(leave,1183,119,157,57);root.place(disband,1350,119,152,57);
+        root.place(older,757,233,207,48);root.place(latest,982,233,132,48);
+        messageScroll.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
+        root.place(messageScroll,428,296,1064,536);
+        older.addActionListener(e->loadOlder());latest.addActionListener(e->returnLatest());latest.setEnabled(false);older.setEnabled(false);
+        notice.setToolTipText("通用错误无法关联某条消息；请勿把服务器回显理解为全体成员已读。");
+        composer.setLineWrap(true);composer.setWrapStyleWord(true);composer.setForeground(new Color(0x202E64));composer.setBackground(SURFACE);composer.setOpaque(false);
+        root.place(stickerComposer,790,881,488,66);
+        JButton stickers=ReferenceControls.button("群聊表情包","表情包");stickers.addActionListener(e->stickerComposer.showPicker(stickers));
+        JButton attach=ReferenceControls.button("群聊发送附件","发送附件");attach.addActionListener(e->{
+            if(selected==null)notice.setText("请先选择群聊");else AttachmentCards.chooseUpload(this,attachments,new AttachmentTarget(MessageType.GROUP_CHAT,null,selected.id));
+        });
+        root.place(attach,455,886,151,55);root.place(stickers,632,886,125,55);root.place(send,1327,875,162,77);
+        root.place(notice,444,962,1045,23);
+        send.setForeground(new Color(0xFFF4E6));send.setToolTipText("Enter 发送 · Shift + Enter 换行");
+        setContentPane(root);
+        root.onScale(scale->{
+            uiScale=scale;workspaceTitle.setFont(hand(Font.BOLD,px(40)));groups.setFixedCellHeight(px(111));groups.repaint();
+            title.setFont(new Font("SimSun",Font.BOLD,px(32)));subtitle.setFont(hand(Font.PLAIN,px(22)));subtitle.setForeground(new Color(0x7E8E79));
+            for(JButton action:List.of(create,join,members,history,leave,disband,older,latest)){
+                action.setFont(hand(Font.BOLD,px(23)));action.setBorder(new EmptyBorder(px(8),px(9),px(10),px(9)));action.setIconTextGap(px(7));
+            }
+            refresh.setFont(hand(Font.PLAIN,px(24)));refresh.setIcon(new RefreshIcon(px(27)));refresh.setIconTextGap(px(10));
+            for(JButton action:List.of(attach,stickers))action.setFont(hand(Font.PLAIN,px(24)));
+            attach.setIcon(ReferenceControls.icon("attach",px(37)));stickers.setIcon(ReferenceControls.icon("smile",px(35)));
+            attach.setIconTextGap(px(10));stickers.setIconTextGap(px(10));
+            send.setFont(hand(Font.PLAIN,px(29)));send.setIcon(ReferenceControls.icon("send",px(49)));send.setIconTextGap(px(12));
+            composer.setFont(new Font("SimSun",Font.PLAIN,px(27)));composer.setBorder(new EmptyBorder(px(11),0,0,0));
+            stickerComposer.setCompactScale(scale);notice.setFont(font(Font.PLAIN,px(14)));
+            messages.setBorder(new EmptyBorder(0,0,0,px(8)));updateGroupAvatar();SwingUtilities.invokeLater(()->render(false));
+        });
         send.addActionListener(e -> sendMessage());
         composer.getInputMap().put(KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, 0), "send-group");
         composer.getActionMap().put("send-group", new AbstractAction() { public void actionPerformed(ActionEvent e) { sendMessage(); } });
@@ -134,6 +146,42 @@ final class GroupChatWindow extends JDialog implements ClientEventListener {
         refreshGroups(); if (!model.isEmpty()) groups.setSelectedIndex(0); else render();
         notice.setText(demo ? "模拟群管理：仅本次登录有效；可加入群号 3" : "打开窗口后自动获取我的群，可创建或按群号加入");
         updateSend();
+    }
+    private int px(int value){return Math.max(1,(int)Math.round(value*uiScale));}
+    private void updateGroupAvatar(){
+        groupAvatar.setIcon(ReferenceSkin.avatar(selected==null?3:groupPortrait(selected.id),px(86),false));
+    }
+    private int groupPortrait(long id){int position=0;for(var item:store.all()){if(item.id==id)break;position++;}return new int[]{3,2,1,0}[Math.floorMod(position,4)];}
+    private JPanel groupRow(GroupConversationStore.Conversation value,int index,boolean chosen){
+        JPanel row=new JPanel(new BorderLayout(px(14),0)){
+            protected void paintComponent(Graphics graphics){
+                Graphics2D g=ReferenceSkin.quality(graphics);
+                if(chosen)ReferenceSkin.surface(g,2,getWidth(),getHeight()-px(5));
+                else{g.setColor(new Color(209,204,219,55));g.drawLine(px(14),getHeight()-1,getWidth()-px(15),getHeight()-1);}
+                g.dispose();
+            }
+        };row.setOpaque(false);row.setBorder(new EmptyBorder(px(10),px(12),px(12),px(14)));
+        row.add(new JLabel(ReferenceSkin.avatar(groupPortrait(value.id),px(82),false)),BorderLayout.WEST);
+        JPanel copy=clearColumn();JPanel first=clear(new BorderLayout(px(4),0));
+        JLabel name=new JLabel(value.title);name.setFont(new Font("SimSun",Font.BOLD,px(27)));name.setForeground(new Color(0xFFF8EF));name.putClientProperty("html.disable",true);first.add(name);
+        if(unread(value.id)){
+            long amount=demo?Math.max(1,value.unread):Math.max(1,value.latestSequence-value.readSequence);
+            JLabel badge=new JLabel(amount>99?"99+":Long.toString(amount),SwingConstants.CENTER){
+                protected void paintComponent(Graphics graphics){Graphics2D g=ReferenceSkin.quality(graphics);g.setColor(new Color(0xE77540));g.fillOval(0,0,getWidth(),getHeight());g.dispose();super.paintComponent(graphics);}
+            };badge.setForeground(Color.WHITE);badge.setFont(font(Font.PLAIN,px(17)));badge.setPreferredSize(new Dimension(px(28),px(28)));first.add(badge,BorderLayout.EAST);
+        }
+        first.setAlignmentX(0);copy.add(first);gap(copy,px(8));
+        var last=value.messages.values().stream().max(java.util.Comparator.comparingLong(GroupMessage::getTimestamp).thenComparing(GroupMessage::getMessageId)).orElse(null);
+        String preview=last==null?"暂无消息":(self.equals(last.getSender())?"我":directory.name(last.getSender()))+"："+AttachmentReference.parse(last.getContent()).map(ref->"[文件] "+ref.name()).orElse(com.team.chat.client.sticker.StickerCatalog.summary(last.getContent())).replace('\n',' ');
+        JLabel summary=new JLabel(preview);summary.putClientProperty("html.disable",true);summary.setFont(hand(Font.PLAIN,px(21)));summary.setForeground(new Color(0xE4DCEB));summary.setAlignmentX(0);copy.add(summary);row.add(copy);
+        row.getAccessibleContext().setAccessibleName(value.title+(unread(value.id)?"，有未读消息":""));return row;
+    }
+    private record RefreshIcon(int size) implements Icon {
+        public int getIconWidth(){return size;}public int getIconHeight(){return size;}
+        public void paintIcon(Component c,Graphics graphics,int x,int y){
+            Graphics2D g=ReferenceSkin.quality(graphics);g.translate(x,y);g.scale(size/30.,size/30.);g.setColor(c.getForeground());g.setStroke(new BasicStroke(1.8f,BasicStroke.CAP_ROUND,BasicStroke.JOIN_ROUND));
+            g.drawArc(3,3,23,23,40,300);g.drawLine(25,2,25,10);g.drawLine(25,10,17,10);g.dispose();
+        }
     }
     void setUnreadListener(java.util.function.Consumer<Boolean> listener){unreadListener=listener;notifyUnread();}
     private boolean unread(long id){return demo?store.unread(id):store.unreadFromSequence(id);}
@@ -177,7 +225,7 @@ final class GroupChatWindow extends JDialog implements ClientEventListener {
         pageHistory=new HistoryRequestMessage(self,MessageType.GROUP_CHAT,null,id,30,null,HistoryFilter.all(),entry.messageId());updatePages();
         try{gateway.requestHistory(pageHistory);}catch(RuntimeException failure){pageHistory=null;updatePages();notice.setText("定位暂未完成，请重试");}toFront();
     }
-    private void updatePages(){older.setEnabled(selected!=null&&authenticated&&pageHistory==null&&(!browse.browsing()||browse.hasMore()));older.setText(pageHistory!=null?"加载中…":browse.browsing()&&!browse.hasMore()?"已到最早记录":"加载更早消息");latest.setVisible(browse.browsing());latest.setText(selected!=null&&unread(selected.id)?"返回最新（有未读）":"返回最新");}
+    private void updatePages(){older.setEnabled(selected!=null&&authenticated&&pageHistory==null&&(!browse.browsing()||browse.hasMore()));older.setText(pageHistory!=null?"加载中…":browse.browsing()&&!browse.hasMore()?"已到最早记录":"加载更早消息");latest.setVisible(true);latest.setEnabled(browse.browsing());latest.setText(selected!=null&&unread(selected.id)?"返回最新（有未读）":"返回最新");}
     void peopleChanged(){
         groups.repaint();if(selected!=null&&memberships.containsKey(selected.id))subtitle.setText("群号 "+selected.id+" · 群主 "+directory.name(memberships.get(selected.id).ownerUsername()));
         render(false);if(historyQuery!=null)historyQuery.peopleChanged();
@@ -331,7 +379,7 @@ final class GroupChatWindow extends JDialog implements ClientEventListener {
         stickerComposer.clearSticker();
         if (selected != null) selected.draft = composer.getText();
         selected = next; composer.setText(next == null ? "" : next.draft);
-        title.setText(next == null ? "选择群聊，汇聚想法" : next.title);
+        title.setText(next == null ? "我的群聊" : next.title);updateGroupAvatar();
         subtitle.setText(next == null ? "创建一个群，或输入群号加入" : "群号 " + next.id + "  · 群主 " + directory.name(memberships.get(next.id).ownerUsername()) + (demo?" · 演示":""));
         updateSend();render();updatePages();if(next!=null)loadRecent(next.id);
     }
@@ -385,18 +433,18 @@ final class GroupChatWindow extends JDialog implements ClientEventListener {
             empty.add(label("发送后的消息以服务器回显为准", 13, MUTED)); messages.add(empty);
         } else for (GroupMessage message : display.stream().sorted(java.util.Comparator.comparingLong(GroupMessage::getTimestamp).thenComparing(GroupMessage::getMessageId)).toList()) {
             boolean own = self.equals(message.getSender());
-            JPanel row = panel(new BorderLayout(), SURFACE); row.setOpaque(false); row.setBorder(new EmptyBorder(0, 0, 18, 0));
+            JPanel row = panel(new BorderLayout(), SURFACE); row.setOpaque(false); row.setBorder(new EmptyBorder(0, 0, px(34), 0));
             row.putClientProperty("messageId",message.getMessageId());if(message.getMessageId().equals(browse.highlight()))row.setBorder(BorderFactory.createLineBorder(new Color(0xAE92BA),2));
             JPanel body = vertical(SURFACE); body.setOpaque(false);
-            String time = MessageDates.full(message.getTimestamp());
-            var senderName=label((own?"我":directory.name(message.getSender()))+"   "+time,11,MUTED);senderName.putClientProperty("html.disable",true);directory.link(senderName,message.getSender());body.add(senderName);gap(body,7);
-            JComponent bubble=AttachmentCards.view(message.getContent(),own,350,.75,attachments,new AttachmentTarget(MessageType.GROUP_CHAT,null,selected.id));body.add(bubble);
+            String time = DateTimeFormatter.ofPattern("HH:mm").format(Instant.ofEpochMilli(message.getTimestamp()).atZone(ZoneId.systemDefault()));
+            var senderName=label((own?"我":directory.name(message.getSender()))+"   "+time,px(17),new Color(0x283967));senderName.setFont(hand(Font.PLAIN,px(23)));senderName.putClientProperty("html.disable",true);senderName.setToolTipText(MessageDates.full(message.getTimestamp()));directory.link(senderName,message.getSender());body.add(senderName);gap(body,px(8));
+            JComponent bubble=AttachmentCards.view(message.getContent(),own,px(670),uiScale,attachments,new AttachmentTarget(MessageType.GROUP_CHAT,null,selected.id));body.add(bubble);
             if (own) { gap(body, 5);String state=demo?"演示回显":"服务器已保存 · 不代表全员送达或已读";
                 var ref=AttachmentReference.parse(message.getContent());if(ref.isPresent()&&attachments!=null){var update=attachments.state(ref.get().id());
                     if(update!=null&&update.upload())state=update.phase().label();}
-                body.add(label(state,10,MUTED)); }
-            body.setPreferredSize(new Dimension(Math.max(210,bubble.getPreferredSize().width),body.getPreferredSize().height));
-            var cluster=clear(new BorderLayout(12,0));var avatar=new JLabel(directory.avatar(message.getSender(),48,own));avatar.setVerticalAlignment(SwingConstants.TOP);directory.link(avatar,message.getSender());cluster.add(avatar,own?BorderLayout.EAST:BorderLayout.WEST);cluster.add(body);row.add(cluster,own?BorderLayout.EAST:BorderLayout.WEST);
+                var deliveryState=label(state,px(12),MUTED);deliveryState.setToolTipText(state);body.add(deliveryState); }
+            body.setPreferredSize(new Dimension(Math.max(px(230),bubble.getPreferredSize().width),body.getPreferredSize().height));
+            var cluster=clear(new BorderLayout(px(20),0));var avatar=new JLabel(directory.avatar(message.getSender(),px(82),own));avatar.setVerticalAlignment(SwingConstants.TOP);directory.link(avatar,message.getSender());cluster.add(avatar,own?BorderLayout.EAST:BorderLayout.WEST);cluster.add(body);row.add(cluster,own?BorderLayout.EAST:BorderLayout.WEST);
             row.setMaximumSize(new Dimension(Integer.MAX_VALUE, row.getPreferredSize().height)); messages.add(row);
         }
         messages.add(Box.createVerticalGlue()); messages.revalidate(); messages.repaint();
