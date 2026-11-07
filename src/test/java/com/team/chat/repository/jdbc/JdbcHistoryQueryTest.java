@@ -44,7 +44,7 @@ class JdbcHistoryQueryTest {
         com.team.chat.TestFriendships.acceptAll(db);
         var store=new JdbcAttachmentStore(db);var ref=new AttachmentReference(UUID.randomUUID().toString(),"作业_final.txt",0,"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
         var target=new AttachmentTarget(MessageType.PRIVATE_CHAT,"bob",0);store.begin("alice",target,ref);store.publish("alice",target,ref);
-        save("bob","[表情包·纸狐1·hello]",1000);save("bob","ordinary text",1001);
+        save("bob","[表情包·纸狐1·在呢]",1000);save("bob","ordinary text",1001);
         var filePage=query.query("alice",request(new HistoryFilter(0,Long.MAX_VALUE,"作业_",HistoryFilter.Kind.FILES),30,null,null));assertEquals(ref.id(),filePage.entries().get(0).messageId());assertEquals(1,filePage.entries().size());
         assertEquals(1,query.query("alice",request(new HistoryFilter(0,Long.MAX_VALUE,"",HistoryFilter.Kind.STICKERS),30,null,null)).entries().size());
         assertEquals(List.of("ordinary text"),query.query("alice",request(new HistoryFilter(0,Long.MAX_VALUE,"",HistoryFilter.Kind.TEXT),30,null,null)).entries().stream().map(HistoryEntry::content).toList());

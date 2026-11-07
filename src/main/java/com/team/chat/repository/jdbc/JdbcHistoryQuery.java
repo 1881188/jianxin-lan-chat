@@ -10,6 +10,13 @@ import java.util.*;
 
 /** Read-only conversation-scoped filters and anchor context. Membership and rows share one snapshot. */
 public final class JdbcHistoryQuery {
+    // Complete wire tokens; regression tests compare this filter with C's renderer without a client dependency here.
+    private static final List<String> STICKER_TOKENS = List.of(
+            "[表情包·纸城1·见信啦]",
+            "[表情包·纸狐1·在呢]", "[表情包·纸狐1·笑不活了]", "[表情包·纸狐1·无语了]",
+            "[表情包·纸狐1·稳了]", "[表情包·纸狐1·已躺平]", "[表情包·纸狐1·啊？]",
+            "[表情包·小企鹅1·在呢]", "[表情包·小企鹅1·笑不活了]", "[表情包·小企鹅1·无语了]",
+            "[表情包·小企鹅1·稳了]", "[表情包·小企鹅1·已躺平]", "[表情包·小企鹅1·啊？]");
     public record Page(List<HistoryEntry> entries,boolean hasMore,HistoryCursor next){}
     private final DatabaseManager database;
     public JdbcHistoryQuery(DatabaseManager database){this.database=database;}
@@ -49,8 +56,12 @@ public final class JdbcHistoryQuery {
         if(!filter.keyword().isEmpty()){sql.append(" AND instr(lower(CASE WHEN a.attachment_id IS NOT NULL THEN a.file_name ELSE m.content END),lower(?))>0");params.add(filter.keyword());}
         switch(filter.kind()){
             case FILES -> sql.append(" AND a.attachment_id IS NOT NULL");
-            case STICKERS -> sql.append(" AND substr(m.content,1,9)='[表情包·纸狐1·'");
-            case TEXT -> sql.append(" AND a.attachment_id IS NULL AND substr(m.content,1,9)<>'[表情包·纸狐1·'");
+            case STICKERS, TEXT -> {
+                sql.append(" AND a.attachment_id IS NULL AND m.content")
+                        .append(filter.kind()==HistoryFilter.Kind.TEXT ? " NOT IN (" : " IN (")
+                        .append(String.join(",",Collections.nCopies(STICKER_TOKENS.size(),"?"))).append(')');
+                params.addAll(STICKER_TOKENS);
+            }
             case ALL -> {}
         }
         return new Scope(sql.toString(),params);
