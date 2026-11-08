@@ -24,7 +24,10 @@ final class GroupChatWindow extends JDialog implements ClientEventListener {
     private HistorySearchWindow historyQuery;private final JButton older=button("加载更早消息",false),latest=button("返回最新",false);
     private final GroupConversationStore store = new GroupConversationStore();
     private final DefaultListModel<GroupConversationStore.Conversation> model = new DefaultListModel<>();
-    private final JList<GroupConversationStore.Conversation> groups = new JList<>(model);
+    private final JList<GroupConversationStore.Conversation> groups = new JList<>(model) {
+        // A long name/preview must truncate inside the sidebar, not move unread badges off-screen.
+        @Override public boolean getScrollableTracksViewportWidth() { return true; }
+    };
     private final JLabel title = label("选择群聊，汇聚想法", 23, TEXT);
     private final JLabel subtitle = label("左侧打开一个群会话", 12, MUTED);
     private final JLabel notice = label(" ", 12, MUTED);

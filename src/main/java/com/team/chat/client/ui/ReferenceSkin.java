@@ -255,9 +255,88 @@ final class ReferenceSkin {
             g.drawImage(group ? GroupScene.IMAGE : Scene.IMAGE, view.x, view.y,
                     (int) Math.round(DESIGN_WIDTH * view.scale),
                     (int) Math.round(DESIGN_HEIGHT * view.scale), null);
+            if (!group) {
+                g.translate(view.x, view.y);
+                g.scale(view.scale, view.scale);
+                paintMainLayout(g);
+            }
         } finally {
             g.dispose();
         }
+    }
+
+    /** Move only the two paper slots; keep the approved landscape and fox artwork intact. */
+    private static void paintMainLayout(Graphics2D g) {
+        g.drawImage(Header.IMAGE,1252,70,null);
+        // The search button is a native paper control; no stamp pixels are copied with it.
+        g.drawImage(WritingTray.IMAGE,420,764,null);
+    }
+
+    private static BufferedImage writingTray() {
+        BufferedImage scene=Scene.IMAGE;
+        BufferedImage tray=new BufferedImage(1100,186,BufferedImage.TYPE_INT_ARGB);
+        for(int y=764;y<950;y++)for(int x=420;x<1520;x++){
+            // Reflow one continuous sheet instead of pasting a repeated paper strip.
+            // The top transition stays in blank paper; the bottom edge remains fixed.
+            double vertical=y<788?(y-764)/24.0:y<918?1.0:(950-y)/32.0;
+            double horizontal=Math.min(smoothEdge((x-420)/38.0),smoothEdge((1520-x)/34.0));
+            double sourceY=y+24*vertical*horizontal;
+            int top=(int)sourceY;
+            double fraction=sourceY-top;
+            int first=scene.getRGB(x,top),second=scene.getRGB(x,top+1);
+            int color=0xFF000000;
+            for(int shift=0;shift<=16;shift+=8){
+                int channel=(int)Math.round(((first>>shift)&255)*(1-fraction)+((second>>shift)&255)*fraction);
+                color|=channel<<shift;
+            }
+            tray.setRGB(x-420,y-764,color);
+        }
+        return tray;
+    }
+
+    private static double smoothEdge(double distance) {
+        double value=Math.max(0,Math.min(1,distance));
+        return value*value*(3-2*value);
+    }
+
+    /** The artwork's stamp was hidden by its old button; keep a complete, independent stamp. */
+    private static BufferedImage headerPaper() {
+        BufferedImage paper = new BufferedImage(256,126,BufferedImage.TYPE_INT_ARGB);
+        Graphics2D g = paper.createGraphics();
+        g.drawImage(Scene.IMAGE,0,0,256,126,980,70,1236,196,null);
+        g.dispose();
+        // Blend the replacement paper into the unchanged header instead of leaving a patch edge.
+        for(int y=0;y<paper.getHeight();y++)for(int x=0;x<paper.getWidth();x++){
+            int edge=Math.min(Math.min(x,y),paper.getHeight()-1-y);
+            int alpha=Math.min(255,Math.max(0,edge*255/6));
+            paper.setRGB(x,y,(alpha<<24)|(paper.getRGB(x,y)&0xFFFFFF));
+        }
+        g=paper.createGraphics();
+        g.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);
+        g.translate(-1252,-70);
+        g.setColor(new Color(142,121,133,55));
+        g.setStroke(new java.awt.BasicStroke(2.5f));g.drawOval(1380,76,100,100);
+        g.setStroke(new java.awt.BasicStroke(1.3f));g.drawOval(1386,82,88,88);
+        Graphics2D envelope=(Graphics2D)g.create();
+        envelope.rotate(Math.toRadians(-18),1430,123);
+        envelope.setStroke(new java.awt.BasicStroke(2));
+        envelope.drawRect(1410,110,40,25);
+        envelope.drawLine(1410,110,1430,125);envelope.drawLine(1450,110,1430,125);
+        envelope.drawLine(1410,135,1423,121);envelope.drawLine(1450,135,1437,121);
+        envelope.dispose();
+        // Small worn marks along the top ring retain the faint printed-ink appearance.
+        for(int i=0;i<18;i++){
+            double angle=Math.toRadians(203+i*7.5);
+            g.drawLine((int)(1430+42*Math.cos(angle)),(int)(126+42*Math.sin(angle)),
+                    (int)(1430+45*Math.cos(angle)),(int)(126+45*Math.sin(angle)));
+        }
+        g.setStroke(new java.awt.BasicStroke(2.5f,java.awt.BasicStroke.CAP_ROUND,java.awt.BasicStroke.JOIN_ROUND));
+        for(int y=137;y<=173;y+=12){
+            java.awt.geom.Path2D wave=new java.awt.geom.Path2D.Double();
+            wave.moveTo(1426,y);wave.curveTo(1450,y+8,1455,y-17,1479,y-13);wave.curveTo(1493,y-11,1497,y-3,1508,y-6);g.draw(wave);
+        }
+        g.dispose();
+        return paper;
     }
 
     private record View(int x, int y, double scale) { }
@@ -355,6 +434,12 @@ final class ReferenceSkin {
     // Separate lazy holders allow layout code to load independently while assets are being prepared.
     private static final class Scene {
         private static final BufferedImage IMAGE = load("reference-scene-v7.png");
+    }
+    private static final class Header {
+        private static final BufferedImage IMAGE = headerPaper();
+    }
+    private static final class WritingTray {
+        private static final BufferedImage IMAGE = writingTray();
     }
     private static final class GroupScene {
         private static final BufferedImage IMAGE = load("reference-group-scene-v1.png");

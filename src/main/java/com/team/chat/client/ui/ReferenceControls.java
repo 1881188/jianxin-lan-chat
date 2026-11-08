@@ -31,6 +31,12 @@ final class ReferenceControls {
                 g.setFont(new Font("SimSun",Font.BOLD,23));FontMetrics fm=g.getFontMetrics();
                 int baseline=people?58:36;
                 for(int i=0;i<title.length();i++){String c=title.substring(i,i+1);g.drawString(c,(float)((w-fm.stringWidth(c))/2),baseline+i*27);}
+                // Edge tabs paint their own lettering, so preserve the group's unread badge explicitly.
+                if(getIcon()!=null){
+                    Graphics2D badge=(Graphics2D)graphics.create();
+                    getIcon().paintIcon(this,badge,getWidth()-getIcon().getIconWidth()-2,3);
+                    badge.dispose();
+                }
                 // The darker fold makes the right edge appear beneath the sidebar.
                 g.setPaint(new GradientPaint((float)w-7,0,new Color(16,35,65,0),(float)w,0,new Color(16,35,65,100)));
                 g.fill(new Rectangle2D.Double(w-7,3,7,h-9));

@@ -31,10 +31,10 @@ public final class ChatWindow extends JFrame implements ClientEventListener {
     private final JLabel characterCount = label("0 / 4000", 11, MUTED), profileName = label("我的空间", 13, TEXT);
     private final JButton login = button("进入演示空间  →", true), register = button("创建账号", false), connect = button("自动发现", false);
     private final JButton send = ReferenceControls.button("send", "发送");
-    private final JButton groupEntry=ReferenceControls.paperButton("groups","群聊");
-    private final JButton friendsEntry=ReferenceControls.paperButton("friends","我的好友");
+    private final JButton groupEntry=ReferenceControls.edgeTab("groups","群聊",false);
+    private final JButton friendsEntry=ReferenceControls.edgeTab("friends","我的好友",false);
     private FriendsWindow friendsWindow;
-    private final JButton historySearch=ReferenceControls.button("history-search","查找记录"),older=button("加载更早消息",false),latest=button("返回最新",false),moreSearch=button("更多搜索结果",false);
+    private final JButton historySearch=ReferenceControls.paperButton("history-search","查找记录"),older=button("加载更早消息",false),latest=button("返回最新",false),moreSearch=button("更多搜索结果",false);
     private boolean groupUnread;
     private final JTextArea composer = ReferenceControls.composer();
     private final StickerComposer stickerComposer = new StickerComposer(composer);
@@ -162,7 +162,7 @@ public final class ChatWindow extends JFrame implements ClientEventListener {
         userList.getActionMap().put("open-person",new AbstractAction(){public void actionPerformed(ActionEvent e){var user=userList.getSelectedValue();if(user!=null)openPrivateChat(user.username());}});
         JScrollPane roster=scroll(userList);roster.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
         // Leave a few design pixels for per-row rounding at fractional desktop scales.
-        canvas.place(roster,65,302,355,363);
+        canvas.place(roster,65,245,355,420);
         searchDelay.setRepeats(false);
         search.getDocument().addDocumentListener(new DocumentListener(){public void insertUpdate(DocumentEvent e){searchChanged();}public void removeUpdate(DocumentEvent e){searchChanged();}public void changedUpdate(DocumentEvent e){searchChanged();}});
         search.addActionListener(e->{String term=search.getText().strip();for(int i=0;i<people.size();i++)if(people.get(i).username().equals(term)){openPrivateChat(term);return;}
@@ -170,7 +170,7 @@ public final class ChatWindow extends JFrame implements ClientEventListener {
         moreSearch.setText("›");moreSearch.setIcon(null);moreSearch.setToolTipText("更多搜索结果");
         moreSearch.getAccessibleContext().setAccessibleName("更多搜索结果");
         moreSearch.addActionListener(e->searchUsers(searchNext));moreSearch.setVisible(false);canvas.place(moreSearch,349,190,47,39);
-        friendsEntry.addActionListener(e->{if(friendsWindow!=null)friendsWindow.open(false);});canvas.place(friendsEntry,70,245,184,51);
+        friendsEntry.addActionListener(e->{if(friendsWindow!=null)friendsWindow.open(false);});canvas.place(friendsEntry,5,233,51,136);
         discoverPeople.addActionListener(e->showOnlineUsers());canvas.place(discoverPeople,5,481,51,170);
         canvas.place(conversationAvatar,473,101,94,94);
         canvas.place(conversationTitle,590,106,440,48);
@@ -178,7 +178,7 @@ public final class ChatWindow extends JFrame implements ClientEventListener {
         countLabel.setForeground(new Color(0xF1EAF1));
         groupEntry.setHorizontalTextPosition(SwingConstants.LEFT);groupEntry.setToolTipText("打开独立群聊窗口；圆点表示有群未读消息");
         groupEntry.addActionListener(e->{if(groupWindow!=null)groupWindow.showWorkspace();});
-        canvas.place(groupEntry,261,245,155,51);
+        canvas.place(groupEntry,5,377,51,96);
         conversationTitle.setForeground(new Color(0x202E64));
         JButton toolbox=ReferenceControls.edgeTab("more","更多",false);
         toolbox.setToolTipText("我的资料、使用帮助与退出登录");
@@ -193,26 +193,26 @@ public final class ChatWindow extends JFrame implements ClientEventListener {
             menu.show(toolbox,0,-menu.getPreferredSize().height-6);
         });
         canvas.place(toolbox,5,662,51,96);
-        historySearch.addActionListener(e->openHistory());canvas.place(historySearch,1266,121,146,54);
+        historySearch.addActionListener(e->openHistory());canvas.place(historySearch,1146,121,146,54);
         conversationAvatar.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));conversationTitle.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
         MouseAdapter profile=new MouseAdapter(){public void mouseClicked(MouseEvent e){if(directory!=null&&selected!=null)directory.profile(ChatWindow.this,selected);}};
         conversationAvatar.addMouseListener(profile);conversationTitle.addMouseListener(profile);conversationTitle.putClientProperty("html.disable",true);
         messageScroll.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
         JPanel historyBar=clear(new FlowLayout(FlowLayout.CENTER,12,0));historyBar.add(older);historyBar.add(latest);canvas.place(historyBar,472,225,996,42);
         older.addActionListener(e->loadOlder());latest.addActionListener(e->returnLatest());latest.setEnabled(false);older.setEnabled(false);
-        canvas.place(messageScroll,472,291,996,522);
+        canvas.place(messageScroll,472,291,996,498);
         composer.setFont(new Font("SimSun",Font.PLAIN,26));composer.setLineWrap(true);composer.setWrapStyleWord(true);
         composer.setForeground(new Color(0x202E64));composer.setCaretColor(new Color(0x202E64));composer.setOpaque(false);
         composer.getAccessibleContext().setAccessibleName("消息输入框");composer.setToolTipText("Enter 发送 · Shift + Enter 换行");
-        canvas.place(stickerComposer,579,862,578,61);
+        canvas.place(stickerComposer,579,838,578,61);
         JButton emoji=ReferenceControls.button("stickers","");emoji.getAccessibleContext().setAccessibleName("选择表情");
-        emoji.setToolTipText("选择表情");emoji.addActionListener(e->stickerComposer.showPicker(emoji));canvas.place(emoji,1168,866,51,53);
+        emoji.setToolTipText("选择表情");emoji.addActionListener(e->stickerComposer.showPicker(emoji));canvas.place(emoji,1168,842,51,53);
         JButton attach=ReferenceControls.button("attach","");attach.getAccessibleContext().setAccessibleName("发送文件");
         attach.setToolTipText("发送附件，对方可稍后下载");attach.addActionListener(e->{if(selected==null)tell("请先选择联系人",true);
             else if(!demo&&directory!=null&&directory.person(selected).friendship()!=FriendState.FRIEND)directory.profile(this,selected);
-            else AttachmentCards.chooseUpload(this,attachments,new AttachmentTarget(MessageType.PRIVATE_CHAT,selected,0));});canvas.place(attach,498,866,51,53);
+            else AttachmentCards.chooseUpload(this,attachments,new AttachmentTarget(MessageType.PRIVATE_CHAT,selected,0));});canvas.place(attach,498,842,51,53);
         send.setForeground(new Color(0xFFF6EA));send.setHorizontalAlignment(SwingConstants.CENTER);
-        send.setToolTipText("Enter 发送 · Shift + Enter 换行");canvas.place(send,1300,853,176,78);
+        send.setToolTipText("Enter 发送 · Shift + Enter 换行");canvas.place(send,1300,829,176,78);
         // Thin separators are actual paint, while the editable text and buttons stay independent.
         JComponent separators=new JComponent(){
             protected void paintComponent(Graphics graphics){graphics.setColor(new Color(0xC8A790));graphics.drawLine(0,0,0,getHeight()-1);}
@@ -220,8 +220,8 @@ public final class ChatWindow extends JFrame implements ClientEventListener {
         JComponent separator2=new JComponent(){
             protected void paintComponent(Graphics graphics){graphics.setColor(new Color(0xC8A790));graphics.drawLine(0,0,0,getHeight()-1);}
         };
-        canvas.place(separators,559,871,1,43);canvas.place(separator2,1234,871,1,43);
-        canvas.place(notice,485,939,976,23);
+        canvas.place(separators,559,847,1,43);canvas.place(separator2,1234,847,1,43);
+        canvas.place(notice,485,924,976,23);
         composer.getDocument().addDocumentListener(new DocumentListener(){
             private void update(){int n=composer.getText().length();characterCount.setText(n+" / 4000");send.setToolTipText("Enter 发送 · Shift + Enter 换行 · "+n+" / 4000");}
             public void insertUpdate(DocumentEvent e){update();}public void removeUpdate(DocumentEvent e){update();}public void changedUpdate(DocumentEvent e){update();}
@@ -422,8 +422,7 @@ public final class ChatWindow extends JFrame implements ClientEventListener {
         if(browse.browsing())returnLatest();sendBusy=true;send.setEnabled(false);gateway.sendPrivate(selected,text);
     }
     private void tell(String text,boolean problem){
-        boolean routine=text.startsWith("演示模式 ·")||text.startsWith("已登录。");
-        notice.setText(routine?" ":text);notice.setForeground(problem?new Color(0xA75267):MUTED);
+        notice.setText(text);notice.setForeground(problem?new Color(0xA75267):MUTED);
     }
     public void onConnectionStateChanged(ClientConnectionState next){
         host.setEnabled(!demo&&next==ClientConnectionState.DISCONNECTED);port.setEnabled(!demo&&next==ClientConnectionState.DISCONNECTED);connect.setEnabled(!demo&&next==ClientConnectionState.DISCONNECTED);
@@ -467,6 +466,8 @@ public final class ChatWindow extends JFrame implements ClientEventListener {
         countLabel.setText((term.isEmpty()?"我的好友  ":"搜索结果  ")+people.size());
         long friendCount=knownContacts.values().stream().filter(u->!u.username().equals(currentUser)).filter(u->demo||(directory!=null&&directory.person(u.username()).friendship()==FriendState.FRIEND)).count();
         friendsEntry.setText("我的好友  "+friendCount);
+        friendsEntry.setToolTipText("我的好友（"+friendCount+"）· 好友列表与新的朋友");
+        friendsEntry.getAccessibleContext().setAccessibleName("我的好友，"+friendCount+" 位");
         for(int i=0;i<people.size();i++)if(people.get(i).username().equals(keep)){userList.setSelectedIndex(i);break;}
         rebuildingPeople=false;
     }

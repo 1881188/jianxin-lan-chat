@@ -2,6 +2,8 @@
 
 适用统一分支：`codex/extended-features`。界面仍可微调，以下描述采用功能名称；截图留到定稿后补。
 
+主窗口最左侧为“我的好友、群聊、在线用户、更多”四个纸签；联系人列表位于搜索框下方。最新 UI 调整及重新构建步骤见 [C 界面细节交接](client-ui-final-polish.md)。
+
 ## 运行环境和目录
 
 - JDK 17、Maven 3.9.x、UTF-8；使用支持 Java 17 的 Eclipse，或通过 Maven 构建。
