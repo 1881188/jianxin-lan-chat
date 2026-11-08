@@ -165,10 +165,9 @@ final class GroupChatWindow extends JDialog implements ClientEventListener {
         JPanel copy=clearColumn();JPanel first=clear(new BorderLayout(px(4),0));
         JLabel name=new JLabel(value.title);name.setFont(new Font("SimSun",Font.BOLD,px(27)));name.setForeground(new Color(0xFFF8EF));name.putClientProperty("html.disable",true);first.add(name);
         if(unread(value.id)){
-            long amount=demo?Math.max(1,value.unread):Math.max(1,value.latestSequence-value.readSequence);
-            JLabel badge=new JLabel(amount>99?"99+":Long.toString(amount),SwingConstants.CENTER){
-                protected void paintComponent(Graphics graphics){Graphics2D g=ReferenceSkin.quality(graphics);g.setColor(new Color(0xE77540));g.fillOval(0,0,getWidth(),getHeight());g.dispose();super.paintComponent(graphics);}
-            };badge.setForeground(Color.WHITE);badge.setFont(font(Font.PLAIN,px(17)));badge.setPreferredSize(new Dimension(px(28),px(28)));first.add(badge,BorderLayout.EAST);
+            // Delivery sequences are global; their difference is not this group's unread count.
+            JLabel badge=new JLabel(new UnreadDot(px(18)));badge.setToolTipText("有未读消息");
+            badge.getAccessibleContext().setAccessibleName("有未读消息");first.add(badge,BorderLayout.EAST);
         }
         first.setAlignmentX(0);copy.add(first);gap(copy,px(8));
         var last=value.messages.values().stream().max(java.util.Comparator.comparingLong(GroupMessage::getTimestamp).thenComparing(GroupMessage::getMessageId)).orElse(null);
