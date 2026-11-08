@@ -46,3 +46,11 @@ B 本轮分支：`feat/recovery-persistence-review`。不合并、不修改 A/C 
 - A：可纳入 B 的只读检查脚本、测试和本文；无接口变更、无迁移。沿用已整合的恢复认证和补收入口。
 - C：沿用新版窗口与原 UUID 去重/应用 ACK；不要把 ACK 当阅读回执，也不要把全局 sequence 差作为未读数量。
 - B：已提供只读查询与自动数据库证据，未打开实际 chat.db 或生成真实 Navicat 截图。双机恢复结果引用 A 的现场反馈；可选取消重连、文件中断及好友窗口重新打开仍不在该次人工确认范围，不把自动检查代称为这些项目已现场通过。
+
+## A 整合记录（2026-11-08）
+
+A 已审查并在统一分支 codex/extended-features 纳入 B 的 dc9a48a（含 4fe79e1、7b1a0a8），合并提交 0d52f52。仅增加只读核对脚本、测试和材料，无生产代码/协议/表结构变化，B/C 原分支未修改。
+
+A 本地 JDK 17 Maven 定向执行 JdbcRecoveryAuditTest、JdbcLatestPersistenceTest、JdbcStickerHistoryTest：10 项通过，0 失败、0 错误、0 跳过。测试使用临时 SQLite，没有读取或修改正式 chat.db，也没有生成现场 Navicat 截图。本轮没有重跑完整 Windows 回归；B 代码提交的远程完整构建成功状态已另行核实。
+
+sql/README 已更新十二表与只读脚本索引；[交付清单](final-delivery-checklist.md) 和 [合交报告框架](course-report-outline.md) 已接入本材料。无需重新断网、清库、注册或重启当前客户端；接下来继续报告正文和 UI 定稿工作。

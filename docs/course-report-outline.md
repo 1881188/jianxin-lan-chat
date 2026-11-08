@@ -72,6 +72,8 @@ flowchart LR
 
 采用 [当前十二表与 ER](database-design.md) 及 `sql/init.sql`。逐表解释主键、外键、唯一键、状态、索引及 Java 校验和 SQL 约束的区别。
 
+B 最新 [恢复持久化交接](member-b-recovery-20261108.md) 和 [只读核对 SQL](../sql/check-recovery.sql) 可用于说明 ACK/阅读隔离及跨会话序号间隔。两项回归执行真实 SQL，但使用临时库；B 本轮没有生成实际 Navicat 截图，不将其写成已经完成的报告配图。
+
 特别区分：`message_delivery` 是逐人应用接收确认；`private_contact`/`group_read_state` 是本人阅读位置；`attachment.READY` 表示服务器文件可用；旧 `file_record` 保存原实时传输状态。恢复令牌只存在内存，不画成第十三张数据库表。
 
 ### 3.4 关键数据结构与一致性
@@ -118,7 +120,7 @@ flowchart LR
 | 数据库升级、ACK/阅读隔离、事务回滚 | B 的临时 SQLite 回归；Navicat 现场核对见交接 | 自动注入失败与真实数据查看分别说明 |
 | 断 Wi-Fi 自动恢复 | 2026-11-08 两台电脑实际提示重连，免输密码、草稿保留、私聊及群聊补收各一次 | 用户现场反馈通过，不扩展到文件续传或所有异常 |
 
-详细依据：[需求核对](requirements-audit.md)、[本轮整合/实测](integration-20261108.md)、[B 复核](member-b-integration-20261107.md)。未单独执行的情况可写“未在本轮人工覆盖”，不得填“通过”。
+详细依据：[需求核对](requirements-audit.md)、[本轮整合/实测](integration-20261108.md)、[B 持久化复核](member-b-integration-20261107.md)、[B 恢复核对](member-b-recovery-20261108.md)。B 新代码 4fe79e1 的远程完整构建为总计 535 项、533 通过、2 项窗口检查因 headless 跳过，不能称全部 535 项通过；A 整合后的本地定向结果另记。未单独执行的情况可写“未在本轮人工覆盖”，不得填“通过”。
 
 ### 5.3 典型问题与改进
 
