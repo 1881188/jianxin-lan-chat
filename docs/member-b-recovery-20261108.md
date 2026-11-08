@@ -21,7 +21,9 @@ B 本轮分支：`feat/recovery-persistence-review`。不合并、不修改 A/C 
 1. 私聊/群聊重复 ACK、重开库后仍只有原接收记录，ACK 不等于阅读；阅读后再来的消息仍 PENDING/未读。过滤掉相同标记的其他接收账号和不同标记的消息，私聊 delivered=1 与群聊 delivered=0 分别保留原含义。
 2. 在目标群两条消息之间穿插其他账号/其他群的投递，确认全局序号有间隔时，实际只有一条目标消息未读，不能用序号差计算条数。
 
-本机 Maven 编译遇到 Windows 沙箱的路径解析 AccessDeniedException；该失败不是测试断言结果，不记录为“本地全部通过”。本分支完整 Java 17 构建与新增用例结果以 GitHub Actions 的实际结果为准，交付时另行核对。
+代码提交 `4fe79e1` 的 [GitHub Java 17 完整构建已通过](https://github.com/YDZ-R/java-chat-system/actions/runs/42430850723)：535 项中 533 项通过、2 项跳过，0 失败、0 错误，JAR 构建成功。新增 JdbcRecoveryAuditTest 两项、原 JdbcLatestPersistenceTest 四项及 ProductionReconnectTest 七项均通过。跳过的是 FriendsWindowTest 的两项真实窗口检查，测试要求非 headless 环境，Linux 无显示服务时按原有条件跳过；不将其计为通过。
+
+本机 SQLite 内存库的只读 SQL 检查通过，确认未填参数时无结果、填入目标账号/标记后 ACK 与未读可同时存在。本机 Maven 编译仍遇到 Windows 沙箱的路径解析 AccessDeniedException；该失败不是测试断言结果，不记录为“本地全部通过”。本次交付不将远程无显示环境或本地编译受阻冒充真实多人界面验收。
 
 ## 配合 A/C 的一次增量现场检查
 
