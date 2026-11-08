@@ -90,7 +90,10 @@ class ClientSessionTest {
             assertEquals(MessageType.ERROR, result.getType());
             assertEquals(ErrorCode.PROTOCOL_VERSION_MISMATCH, result.getCode());
             assertTrue(connection.server.isClosed());
-            assertThrows(EOFException.class, connection::read);
+            // A closed TCP peer may report EOF or a reset depending on the OS and unread bytes.
+            IOException disconnect = assertThrows(IOException.class, connection::read);
+            assertTrue(disconnect instanceof EOFException || disconnect instanceof SocketException,
+                    () -> "Expected EOF or TCP reset after the error response, got " + disconnect);
         }
     }
 

@@ -8,6 +8,55 @@ import javax.swing.*;
 final class ReferenceControls {
     private static final Color INK=new Color(0x202E64);
     private ReferenceControls() { }
+    /** A separate index tab tucked under the left edge of the blue paper sheet. */
+    static JButton edgeTab(String name, String title, boolean people) {
+        JButton tab = new JButton(title) {
+            @Override protected void paintComponent(Graphics graphics) {
+                Graphics2D g = ReferenceSkin.quality(graphics);
+                double scale = Math.min(getWidth()/52.,getHeight()/(people?170.:96.));
+                g.scale(scale, scale);
+                double w=getWidth()/scale,h=getHeight()/scale;
+                Path2D shape=new Path2D.Double();
+                shape.moveTo(w,2);shape.lineTo(23,2);shape.quadTo(2,2,2,24);
+                shape.lineTo(2,h-24);shape.quadTo(2,h-5,23,h-5);shape.lineTo(w,h-5);shape.closePath();
+                g.translate(2,4);g.setColor(new Color(0,0,0,70));g.fill(shape);g.translate(-2,-4);
+                g.setPaint(new GradientPaint(0,0,new Color(0xFFF5E7),0,(float)h,new Color(0xF4D8BB)));g.fill(shape);
+                PostalArt.texture(g,shape);g.setColor(new Color(0xCBA486));g.setStroke(new BasicStroke(.8f));g.draw(shape);
+                g.setColor(new Color(0x162945));
+                if(people){
+                    g.fillOval(23,15,7,7);g.fillRoundRect(21,23,11,9,4,4);
+                    g.fillOval(14,19,5,5);g.fillRoundRect(12,25,7,7,3,3);
+                    g.fillOval(34,19,5,5);g.fillRoundRect(33,25,7,7,3,3);
+                }
+                g.setFont(new Font("SimSun",Font.BOLD,23));FontMetrics fm=g.getFontMetrics();
+                int baseline=people?58:36;
+                for(int i=0;i<title.length();i++){String c=title.substring(i,i+1);g.drawString(c,(float)((w-fm.stringWidth(c))/2),baseline+i*27);}
+                // The darker fold makes the right edge appear beneath the sidebar.
+                g.setPaint(new GradientPaint((float)w-7,0,new Color(16,35,65,0),(float)w,0,new Color(16,35,65,100)));
+                g.fill(new Rectangle2D.Double(w-7,3,7,h-9));
+                if(getModel().isRollover()){g.setColor(new Color(255,255,255,25));g.fill(shape);}
+                if(ButtonInteraction.showFocus(this)){g.setColor(new Color(0x7884A6));g.drawRoundRect(6,6,(int)w-13,(int)h-17,14,14);}
+                g.dispose();
+            }
+        };
+        tab.setName(name);tab.setOpaque(false);tab.setContentAreaFilled(false);tab.setBorderPainted(false);
+        tab.setFocusPainted(false);tab.setBorder(BorderFactory.createEmptyBorder());tab.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        tab.getAccessibleContext().setAccessibleName(title);ButtonInteraction.install(tab);return tab;
+    }
+
+    static JButton paperButton(String name,String text) {
+        JButton button=new JButton(text){
+            @Override protected void paintComponent(Graphics graphics){
+                Graphics2D g=ReferenceSkin.quality(graphics);
+                PostalArt.paper(g,getWidth(),getHeight(),getModel().isRollover()?new Color(0xF0E8F4):new Color(0xFFF0DF));
+                if(ButtonInteraction.showFocus(this)){g.setColor(new Color(0x8B82A7));g.drawRoundRect(4,4,getWidth()-12,getHeight()-13,16,16);}
+                g.dispose();super.paintComponent(graphics);
+            }
+        };
+        button.setName(name);button.setOpaque(false);button.setContentAreaFilled(false);button.setBorderPainted(false);button.setFocusPainted(false);
+        button.setBorder(BorderFactory.createEmptyBorder(4,9,8,9));button.setForeground(INK);button.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        ButtonInteraction.install(button);return button;
+    }
     static JButton button(String name,String text) {
         JButton button=new JButton(text){
             @Override protected void paintComponent(Graphics graphics){
