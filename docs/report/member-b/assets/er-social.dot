@@ -1,0 +1,18 @@
+digraph schema {
+graph [rankdir=LR, bgcolor="white", pad="0.25", nodesep="0.38", ranksep="0.65", splines=polyline, outputorder=edgesfirst];
+node [shape=plain, fontname="Arial", fontsize=12];
+edge [fontname="Arial", fontsize=10, color="#64748B", arrowsize=0.7];
+user [label=<<TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="7" COLOR="#94A3B8"><TR><TD BGCOLOR="#E8F0F7"><B>user</B></TD></TR><TR><TD ALIGN="LEFT">id PK</TD></TR><TR><TD ALIGN="LEFT">username UNIQUE</TD></TR></TABLE>>];
+private_contact [label=<<TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="7" COLOR="#94A3B8"><TR><TD BGCOLOR="#E8F0F7"><B>private_contact</B></TD></TR><TR><TD ALIGN="LEFT">owner_username PK FK</TD></TR><TR><TD ALIGN="LEFT">peer_username PK FK</TD></TR><TR><TD ALIGN="LEFT">read_sequence</TD></TR></TABLE>>];
+contact_note [label=<<TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="7" COLOR="#94A3B8"><TR><TD BGCOLOR="#E8F0F7"><B>contact_note</B></TD></TR><TR><TD ALIGN="LEFT">owner_username PK FK</TD></TR><TR><TD ALIGN="LEFT">peer_username PK FK</TD></TR><TR><TD ALIGN="LEFT">remark</TD></TR></TABLE>>];
+friendship [label=<<TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="7" COLOR="#94A3B8"><TR><TD BGCOLOR="#E8F0F7"><B>friendship</B></TD></TR><TR><TD ALIGN="LEFT">owner_username PK FK</TD></TR><TR><TD ALIGN="LEFT">peer_username PK FK</TD></TR></TABLE>>];
+friend_request [label=<<TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="7" COLOR="#94A3B8"><TR><TD BGCOLOR="#E8F0F7"><B>friend_request</B></TD></TR><TR><TD ALIGN="LEFT">request_id PK</TD></TR><TR><TD ALIGN="LEFT">sender FK</TD></TR><TR><TD ALIGN="LEFT">receiver FK</TD></TR><TR><TD ALIGN="LEFT">state</TD></TR></TABLE>>];
+user -> private_contact [label="peer_username\n1 : 0..N"];
+user -> private_contact [label="owner_username\n1 : 0..N"];
+user -> contact_note [label="peer_username\n1 : 0..N"];
+user -> contact_note [label="owner_username\n1 : 0..N"];
+user -> friendship [label="peer_username\n1 : 0..N"];
+user -> friendship [label="owner_username\n1 : 0..N"];
+user -> friend_request [label="receiver\n1 : 0..N"];
+user -> friend_request [label="sender\n1 : 0..N"];
+}
