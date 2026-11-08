@@ -49,7 +49,7 @@ class ProductionHistoryCalendarTest {
     @Test void filteredDaysMatchMessageQueriesIncludingRealFileNames()throws Exception {
         com.team.chat.TestFriendships.acceptAll(db);var store=new JdbcAttachmentStore(db);var target=new AttachmentTarget(MessageType.PRIVATE_CHAT,"bob",0);
         var ref=new AttachmentReference(UUID.randomUUID().toString(),"课程作业_完成.txt",0,"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");store.begin("alice",target,ref);store.publish("alice",target,ref);
-        save("alice","bob",null,"[表情包·纸狐1·hello]",System.currentTimeMillis());save("alice","bob",null,"课程作业普通文字",System.currentTimeMillis());
+        save("alice","bob",null,"[表情包·纸狐1·在呢]",System.currentTimeMillis());save("alice","bob",null,"课程作业普通文字",System.currentTimeMillis());
         String month=YearMonth.now(ZoneOffset.UTC).toString();
         var file=request(month,"UTC",HistoryFilter.Kind.FILES,"作业_");assertEquals(1,Arrays.stream(query.days("alice",file)).sum());
         assertEquals(1,Arrays.stream(query.days("alice",request(month,"UTC",HistoryFilter.Kind.STICKERS,""))).sum());

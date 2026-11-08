@@ -1,5 +1,58 @@
 # SQLite 数据库设计与 B 个人实现说明
 
+## 当前十二表总览（2026-11-07）
+
+核对基线：`codex/extended-features` / `39bc902` 的 `sql/init.sql`。当前运行设计以本节及源码为准，下面的五表 ER 保留为阶段记录，不再代表最终表数。B 本轮没有新增表或清库；复核与回归见 [B 最新持久化对接](member-b-integration-20261107.md)。
+
+| 表 | 主键/唯一关系 | 业务与主要外键 |
+| --- | --- | --- |
+| user | 自增 id；唯一 username | 账号、昵称、密码摘要与盐 |
+| chat_group | 自增 id | owner_username → user.username |
+| group_member | (group_id,username) | 群/用户外键，角色 OWNER/ADMIN/MEMBER |
+| message | message_id | sender/receiver → 用户，group_id → 群；私聊接收者与群目标二选一 |
+| file_record | transfer_id；唯一 message_id | 旧在线文件传输元数据及终态；消息外键级联 |
+| message_delivery | 自增 sequence；唯一 (message_id,recipient_username) | 每人接收确认，消息/接收人外键；不是已读 |
+| private_contact | (owner_username,peer_username) | 两个用户外键，私聊独立阅读位置；禁止自己作为联系人 |
+| contact_note | (owner_username,peer_username) | 两个用户外键，仅 owner 可见的 1–40 字备注 |
+| friendship | (owner_username,peer_username) | 两个用户外键；明确同意后事务内写双向关系，不从旧聊天自动推断 |
+| friend_request | request_id；唯一 (sender,receiver) | 两个用户外键，PENDING/ACCEPTED/REJECTED；发送者不等于接收者 |
+| group_read_state | (group_id,username) | 复合外键 → group_member，同成员退出/群解散级联；不是接收 ACK |
+| attachment | attachment_id；唯一可空 message_id | owner/私聊接收人/群外键，READY 时引用消息，STAGING 时无消息 |
+
+```mermaid
+erDiagram
+    user ||--o{ chat_group : owns
+    user ||--o{ group_member : joins
+    chat_group ||--o{ group_member : includes
+    group_member ||--o| group_read_state : reading_position
+    user ||--o{ message : sends
+    user o|--o{ message : private_receiver
+    chat_group o|--o{ message : group_target
+    message ||--o| file_record : legacy_transfer
+    message ||--o{ message_delivery : recipient_rows
+    user ||--o{ message_delivery : receives
+    message o|--o| attachment : ready_publication
+    user ||--o{ attachment : uploads
+    user o|--o{ attachment : private_peer
+    chat_group o|--o{ attachment : group_target
+    user ||--o{ private_contact : keeps
+    user ||--o{ private_contact : peer
+    user ||--o{ contact_note : private_owner
+    user ||--o{ contact_note : remarked_peer
+    user ||--o{ friendship : owner
+    user ||--o{ friendship : peer
+    user ||--o{ friend_request : applicant
+    user ||--o{ friend_request : recipient
+```
+
+接收确认、阅读位置、附件状态必须区分：message_delivery.ACKNOWLEDGED 表示应用已接纳；private_contact/group_read_state 保存本人的阅读位置；attachment.READY 表示服务器可提供文件。它们均不能推断“对方已读”或“全群已下载”。恢复令牌只在服务端/客户端内存中保存，不新增数据库凭证表。
+
+新增表均用 CREATE IF NOT EXISTS 增量初始化；旧六表升级不回填旧队列、不自动建立好友、不重置 sequence。联系人/备注/好友均禁止自己作为另一端。group_read_state 的阅读游标不是 sequence 外键，入参归属由 Java 事务校验；好友互相同意由 Java 事务写入两条有向关系，SQL 唯一键本身不保证双向。
+
+attachment.file_size 在 SQL 限定 0–10 MiB，state 和 message_id 的空值关系有 CHECK；SQL 仅检查 hash 长度 64，合法小写十六进制、文件名等由 AttachmentReference 校验。附件 READY、message 和逐人投递行在同一 SQLite 写事务发布；磁盘改名不属于 SQLite 事务，启动恢复和目录独占锁由 A 的附件处理器负责。原 file_record 语义仍保留。
+
+## 历史阶段设计依据
+
 2026-11-06 文件交互更新：新增 attachment 表保存服务器附件 STAGING/READY 和会话消息关系；原 file_record 继续保存旧实时传输的状态，不将本地下载状态混写为全群下载状态。详情见 [服务器附件](stored-attachments.md)，只读核对见 [附件 SQL](../sql/check-attachments.sql)。
 
 2026-11-06 增补：另新增 private_contact 和 group_read_state，分别保存私聊联系人/阅读位置和逐成员群阅读位置。它们与 message_delivery 的接收确认不同；群阅读位置复合外键指向 group_member，退群/解散级联清除。当前字段与行为见 [私聊联系人](contact-read-state.md) 及 [群未读](group-unread-and-file-layout.md)。下方原始 ER 图保留为阶段材料，最终报告须将这些增补表和关系一并整合。
