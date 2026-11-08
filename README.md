@@ -2,11 +2,17 @@
 
 基于 JDK 17、Maven、Swing、TCP / UDP 和 SQLite JDBC 的局域网聊天项目。
 
-**当前统一联调版本：[codex/extended-features](https://github.com/YDZ-R/java-chat-system/tree/codex/extended-features)。** 基于 A/B/C 文件传输整合提交 `1198be2`，包含正式注册登录、在线联系人、私聊、群聊天、历史分页和文件收发，并应用 C 最新确认的剪纸邮局界面；A/B/C 动态群管理已整合且多机增量验收通过。默认分支不一定包含这些成果。
+**当前统一联调版本：[codex/extended-features](https://github.com/YDZ-R/java-chat-system/tree/codex/extended-features)。** 包含注册登录、在线用户、好友私聊、动态群聊、历史/日历、图片表情、服务器附件、离线补收与自动重连，采用纸城邮局界面。代码基线 `b195ab5`；2026-11-08 两台电脑断网恢复现场确认通过，记录见 [统一整合与验收](docs/integration-20261108.md)。当前成果尚未合并到默认分支。
 
-## 新功能开发分支
+## 当前收尾安排
 
-用户已决定增加动态群管理、私聊/群聊离线投递和自动重连。开发使用 [codex/extended-features](https://github.com/YDZ-R/java-chat-system/tree/codex/extended-features)，动态群管理已完成三方整合和多机界面增量验收。离线投递已整合 B 的 `9c9beee`、C 的 `5830064` 与 A 处理器并接入正式入口；2026-11-06 用户确认本机双客户端 Swing 私聊/群聊补收各一次、私聊接收确认正常，见 [正式离线接线与实测](docs/offline-delivery-integration.md)。跨电脑离线增量尚未单独反馈，自动重连仍待实现。原稳定分支保留，整体状态见 [开发记录](docs/extended-features-status.md)。
+功能主体已完成，三人合交一份课程报告。现在并行整理架构/数据库/测试章节与 UI 收尾，界面定稿后统一截图、打正式运行包及准备 PPT/答辩。无需重复已经通过的全套手工测试；界面流程变化只补相关检查。
+
+- [最终交付清单与 A/B/C 分工](docs/final-delivery-checklist.md)
+- [Eclipse / Maven 启动及演示说明](docs/startup-and-demo-guide.md)
+- [合交报告框架与素材索引](docs/course-report-outline.md)
+
+新环境先按启动说明导入/构建；源码 ZIP 不包含本机工具缓存、运行数据库或个人下载文件。当前 Maven JAR 尚非内置依赖的一键发行包。
 
 ## A、B 获取同一套界面
 
@@ -15,7 +21,7 @@
 3. 运行 `com.team.chat.client.ClientMain`，Program arguments 填 `--real`。
 4. 连接 A 的服务器当前 WLAN IPv4 / TCP 5050，或使用自动发现；两台客户端登录不同账号。
 
-真实连接与演示模式共用界面；真实联系人、昵称和消息由服务器提供，截图中的示例聊天只出现在演示模式。A 的服务器已使用 `codex/file-transfer-integration` / `1198be2` 时，心跳整合沿用已有 HEARTBEAT 类型和数据库接口，客户端与服务器都应更新为当前统一分支。详细交接见 [C 客户端界面联调说明](docs/client-ui-handoff.md)。
+真实连接与演示模式共用界面；真实联系人、昵称和消息由服务器提供。所有端使用统一版本。具体启动操作见 [启动说明](docs/startup-and-demo-guide.md)，C 的界面更新记录见 [新版导航交接](docs/client-postal-navigation.md)。
 
 ## 构建和启动
 
@@ -24,7 +30,7 @@
 ```powershell
 java -version
 mvn -version
-mvn clean verify
+mvn verify
 ```
 
 正式服务器由 A 启动：
@@ -41,7 +47,7 @@ mvn "-Dexec.mainClass=com.team.chat.client.ClientMain" "-Dexec.args=--real" exec
 
 不传 `--real` 可进入本地演示模式，无需服务器。Windows 已配置 JDK / Maven 时也可运行 `scripts/start-client.ps1`，附加 `-Real` 启动真实模式。
 
-Eclipse：File → Import → Maven → Existing Maven Projects，选择含 `pom.xml` 的目录；项目和 Run Configurations 都选择 JDK 17。更新已有项目后按 F5，再执行 Maven → Update Project。启动入口仍在 `src/main/java/com/team/chat/client/ClientMain.java`。
+Eclipse：File → Import → Maven → Existing Maven Projects，选择含 `pom.xml` 的目录；项目和 Run Configurations 都选择 JDK 17。更新已有项目后按 F5，再执行 Project → Clean，只选择聊天项目；A 的旧 Eclipse 注意 [JDK 17 兼容设置](docs/eclipse-jdk17-troubleshooting.md)，Maven Update Project 可能恢复不匹配的选项。启动入口仍在 `src/main/java/com/team/chat/client/ClientMain.java`。
 
 服务器默认监听 TCP 5050、UDP 5051；从项目根目录读取 `sql/init.sql` 并使用 `data/chat.db`。客户端不直接访问 SQLite。其他电脑填写 A 当前的 WLAN IPv4，不要填写自己的 `127.0.0.1`。已有数据库和接收文件保留在本地，不提交到 Git。
 
@@ -65,7 +71,7 @@ Eclipse：File → Import → Maven → Existing Maven Projects，选择含 `pom
 
 真实客户端连接后每 15 秒通过原 TCP 对象流发送 HEARTBEAT；服务器每 5 秒检查连接，连续 60 秒未收到有效消息则关闭并清理在线身份。普通聊天和文件等有效请求也刷新活动时间。客户端连续 60 秒收不到有效服务器消息，会在下一次心跳检查时显示断线提示；成功登录后异常断线会按 1、2、4、8、15 秒间隔自动重试同一服务器，用内存中的短期令牌恢复认证，并刷新好友、群列表和离线消息。保留窗口与未发送草稿，不自动重发正文或文件；更多菜单可停止重连。主动退出不重试，服务器重启或令牌失效需要重新输入密码，客户端不缓存密码。三人须统一更新。
 
-规则、测试及逐步验收见 [心跳整合说明](docs/heartbeat-integration.md)。
+规则与最新现场结果见 [自动重连说明](docs/automatic-reconnect.md)，早期心跳接线见 [心跳整合说明](docs/heartbeat-integration.md)。
 
 ## 交接与设计记录
 
