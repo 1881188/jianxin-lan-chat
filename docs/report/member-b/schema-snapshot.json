@@ -1,0 +1,986 @@
+{
+  "user": {
+    "title": "用户账号",
+    "columns": [
+      [
+        0,
+        "id",
+        "INTEGER",
+        0,
+        null,
+        1
+      ],
+      [
+        1,
+        "username",
+        "TEXT",
+        1,
+        null,
+        0
+      ],
+      [
+        2,
+        "password_hash",
+        "TEXT",
+        1,
+        null,
+        0
+      ],
+      [
+        3,
+        "password_salt",
+        "TEXT",
+        1,
+        null,
+        0
+      ],
+      [
+        4,
+        "nickname",
+        "TEXT",
+        1,
+        null,
+        0
+      ],
+      [
+        5,
+        "created_at",
+        "INTEGER",
+        1,
+        null,
+        0
+      ]
+    ],
+    "foreign": [],
+    "indexes": [
+      {
+        "name": "sqlite_autoindex_user_1",
+        "unique": true,
+        "fields": [
+          "username"
+        ],
+        "origin": "u"
+      }
+    ]
+  },
+  "chat_group": {
+    "title": "群组",
+    "columns": [
+      [
+        0,
+        "id",
+        "INTEGER",
+        0,
+        null,
+        1
+      ],
+      [
+        1,
+        "name",
+        "TEXT",
+        1,
+        null,
+        0
+      ],
+      [
+        2,
+        "owner_username",
+        "TEXT",
+        1,
+        null,
+        0
+      ],
+      [
+        3,
+        "created_at",
+        "INTEGER",
+        1,
+        null,
+        0
+      ]
+    ],
+    "foreign": [
+      [
+        0,
+        0,
+        "user",
+        "owner_username",
+        "username",
+        "CASCADE",
+        "RESTRICT",
+        "NONE"
+      ]
+    ],
+    "indexes": []
+  },
+  "group_member": {
+    "title": "群成员",
+    "columns": [
+      [
+        0,
+        "group_id",
+        "INTEGER",
+        1,
+        null,
+        1
+      ],
+      [
+        1,
+        "username",
+        "TEXT",
+        1,
+        null,
+        2
+      ],
+      [
+        2,
+        "role",
+        "TEXT",
+        1,
+        null,
+        0
+      ],
+      [
+        3,
+        "joined_at",
+        "INTEGER",
+        1,
+        null,
+        0
+      ]
+    ],
+    "foreign": [
+      [
+        0,
+        0,
+        "user",
+        "username",
+        "username",
+        "CASCADE",
+        "CASCADE",
+        "NONE"
+      ],
+      [
+        1,
+        0,
+        "chat_group",
+        "group_id",
+        "id",
+        "CASCADE",
+        "CASCADE",
+        "NONE"
+      ]
+    ],
+    "indexes": [
+      {
+        "name": "idx_group_member_username",
+        "unique": false,
+        "fields": [
+          "username",
+          "group_id"
+        ],
+        "origin": "c"
+      },
+      {
+        "name": "sqlite_autoindex_group_member_1",
+        "unique": true,
+        "fields": [
+          "group_id",
+          "username"
+        ],
+        "origin": "pk"
+      }
+    ]
+  },
+  "message": {
+    "title": "会话消息",
+    "columns": [
+      [
+        0,
+        "message_id",
+        "TEXT",
+        0,
+        null,
+        1
+      ],
+      [
+        1,
+        "sender",
+        "TEXT",
+        1,
+        null,
+        0
+      ],
+      [
+        2,
+        "receiver",
+        "TEXT",
+        0,
+        null,
+        0
+      ],
+      [
+        3,
+        "group_id",
+        "INTEGER",
+        0,
+        null,
+        0
+      ],
+      [
+        4,
+        "type",
+        "TEXT",
+        1,
+        null,
+        0
+      ],
+      [
+        5,
+        "content",
+        "TEXT",
+        1,
+        null,
+        0
+      ],
+      [
+        6,
+        "sent_at",
+        "INTEGER",
+        1,
+        null,
+        0
+      ],
+      [
+        7,
+        "delivered",
+        "INTEGER",
+        1,
+        "0",
+        0
+      ]
+    ],
+    "foreign": [
+      [
+        0,
+        0,
+        "chat_group",
+        "group_id",
+        "id",
+        "CASCADE",
+        "CASCADE",
+        "NONE"
+      ],
+      [
+        1,
+        0,
+        "user",
+        "receiver",
+        "username",
+        "CASCADE",
+        "RESTRICT",
+        "NONE"
+      ],
+      [
+        2,
+        0,
+        "user",
+        "sender",
+        "username",
+        "CASCADE",
+        "RESTRICT",
+        "NONE"
+      ]
+    ],
+    "indexes": [
+      {
+        "name": "idx_message_unread",
+        "unique": false,
+        "fields": [
+          "receiver",
+          "delivered",
+          "sent_at"
+        ],
+        "origin": "c"
+      },
+      {
+        "name": "idx_message_group_history",
+        "unique": false,
+        "fields": [
+          "group_id",
+          "sent_at"
+        ],
+        "origin": "c"
+      },
+      {
+        "name": "idx_message_private_history",
+        "unique": false,
+        "fields": [
+          "sender",
+          "receiver",
+          "sent_at"
+        ],
+        "origin": "c"
+      },
+      {
+        "name": "sqlite_autoindex_message_1",
+        "unique": true,
+        "fields": [
+          "message_id"
+        ],
+        "origin": "pk"
+      }
+    ]
+  },
+  "file_record": {
+    "title": "原实时文件传输记录",
+    "columns": [
+      [
+        0,
+        "transfer_id",
+        "TEXT",
+        0,
+        null,
+        1
+      ],
+      [
+        1,
+        "message_id",
+        "TEXT",
+        1,
+        null,
+        0
+      ],
+      [
+        2,
+        "file_name",
+        "TEXT",
+        1,
+        null,
+        0
+      ],
+      [
+        3,
+        "file_size",
+        "INTEGER",
+        1,
+        null,
+        0
+      ],
+      [
+        4,
+        "file_hash",
+        "TEXT",
+        1,
+        null,
+        0
+      ],
+      [
+        5,
+        "storage_path",
+        "TEXT",
+        1,
+        null,
+        0
+      ],
+      [
+        6,
+        "status",
+        "TEXT",
+        1,
+        null,
+        0
+      ]
+    ],
+    "foreign": [
+      [
+        0,
+        0,
+        "message",
+        "message_id",
+        "message_id",
+        "CASCADE",
+        "CASCADE",
+        "NONE"
+      ]
+    ],
+    "indexes": [
+      {
+        "name": "sqlite_autoindex_file_record_2",
+        "unique": true,
+        "fields": [
+          "message_id"
+        ],
+        "origin": "u"
+      },
+      {
+        "name": "sqlite_autoindex_file_record_1",
+        "unique": true,
+        "fields": [
+          "transfer_id"
+        ],
+        "origin": "pk"
+      }
+    ]
+  },
+  "message_delivery": {
+    "title": "逐人接收确认",
+    "columns": [
+      [
+        0,
+        "sequence",
+        "INTEGER",
+        0,
+        null,
+        1
+      ],
+      [
+        1,
+        "message_id",
+        "TEXT",
+        1,
+        null,
+        0
+      ],
+      [
+        2,
+        "recipient_username",
+        "TEXT",
+        1,
+        null,
+        0
+      ],
+      [
+        3,
+        "state",
+        "TEXT",
+        1,
+        "'PENDING'",
+        0
+      ],
+      [
+        4,
+        "acknowledged_at",
+        "INTEGER",
+        0,
+        null,
+        0
+      ]
+    ],
+    "foreign": [
+      [
+        0,
+        0,
+        "user",
+        "recipient_username",
+        "username",
+        "CASCADE",
+        "CASCADE",
+        "NONE"
+      ],
+      [
+        1,
+        0,
+        "message",
+        "message_id",
+        "message_id",
+        "CASCADE",
+        "CASCADE",
+        "NONE"
+      ]
+    ],
+    "indexes": [
+      {
+        "name": "idx_delivery_pending",
+        "unique": false,
+        "fields": [
+          "recipient_username",
+          "state",
+          "sequence"
+        ],
+        "origin": "c"
+      },
+      {
+        "name": "sqlite_autoindex_message_delivery_1",
+        "unique": true,
+        "fields": [
+          "message_id",
+          "recipient_username"
+        ],
+        "origin": "u"
+      }
+    ]
+  },
+  "private_contact": {
+    "title": "私聊联系人与阅读位置",
+    "columns": [
+      [
+        0,
+        "owner_username",
+        "TEXT",
+        1,
+        null,
+        1
+      ],
+      [
+        1,
+        "peer_username",
+        "TEXT",
+        1,
+        null,
+        2
+      ],
+      [
+        2,
+        "read_sequence",
+        "INTEGER",
+        1,
+        "0",
+        0
+      ]
+    ],
+    "foreign": [
+      [
+        0,
+        0,
+        "user",
+        "peer_username",
+        "username",
+        "CASCADE",
+        "CASCADE",
+        "NONE"
+      ],
+      [
+        1,
+        0,
+        "user",
+        "owner_username",
+        "username",
+        "CASCADE",
+        "CASCADE",
+        "NONE"
+      ]
+    ],
+    "indexes": [
+      {
+        "name": "sqlite_autoindex_private_contact_1",
+        "unique": true,
+        "fields": [
+          "owner_username",
+          "peer_username"
+        ],
+        "origin": "pk"
+      }
+    ]
+  },
+  "contact_note": {
+    "title": "个人备注",
+    "columns": [
+      [
+        0,
+        "owner_username",
+        "TEXT",
+        1,
+        null,
+        1
+      ],
+      [
+        1,
+        "peer_username",
+        "TEXT",
+        1,
+        null,
+        2
+      ],
+      [
+        2,
+        "remark",
+        "TEXT",
+        1,
+        null,
+        0
+      ]
+    ],
+    "foreign": [
+      [
+        0,
+        0,
+        "user",
+        "peer_username",
+        "username",
+        "CASCADE",
+        "CASCADE",
+        "NONE"
+      ],
+      [
+        1,
+        0,
+        "user",
+        "owner_username",
+        "username",
+        "CASCADE",
+        "CASCADE",
+        "NONE"
+      ]
+    ],
+    "indexes": [
+      {
+        "name": "sqlite_autoindex_contact_note_1",
+        "unique": true,
+        "fields": [
+          "owner_username",
+          "peer_username"
+        ],
+        "origin": "pk"
+      }
+    ]
+  },
+  "friendship": {
+    "title": "好友关系",
+    "columns": [
+      [
+        0,
+        "owner_username",
+        "TEXT",
+        1,
+        null,
+        1
+      ],
+      [
+        1,
+        "peer_username",
+        "TEXT",
+        1,
+        null,
+        2
+      ]
+    ],
+    "foreign": [
+      [
+        0,
+        0,
+        "user",
+        "peer_username",
+        "username",
+        "CASCADE",
+        "CASCADE",
+        "NONE"
+      ],
+      [
+        1,
+        0,
+        "user",
+        "owner_username",
+        "username",
+        "CASCADE",
+        "CASCADE",
+        "NONE"
+      ]
+    ],
+    "indexes": [
+      {
+        "name": "sqlite_autoindex_friendship_1",
+        "unique": true,
+        "fields": [
+          "owner_username",
+          "peer_username"
+        ],
+        "origin": "pk"
+      }
+    ]
+  },
+  "friend_request": {
+    "title": "好友申请",
+    "columns": [
+      [
+        0,
+        "request_id",
+        "TEXT",
+        0,
+        null,
+        1
+      ],
+      [
+        1,
+        "sender",
+        "TEXT",
+        1,
+        null,
+        0
+      ],
+      [
+        2,
+        "receiver",
+        "TEXT",
+        1,
+        null,
+        0
+      ],
+      [
+        3,
+        "state",
+        "TEXT",
+        1,
+        null,
+        0
+      ],
+      [
+        4,
+        "created_at",
+        "INTEGER",
+        1,
+        null,
+        0
+      ]
+    ],
+    "foreign": [
+      [
+        0,
+        0,
+        "user",
+        "receiver",
+        "username",
+        "CASCADE",
+        "CASCADE",
+        "NONE"
+      ],
+      [
+        1,
+        0,
+        "user",
+        "sender",
+        "username",
+        "CASCADE",
+        "CASCADE",
+        "NONE"
+      ]
+    ],
+    "indexes": [
+      {
+        "name": "idx_friend_request_receiver",
+        "unique": false,
+        "fields": [
+          "receiver",
+          "state"
+        ],
+        "origin": "c"
+      },
+      {
+        "name": "sqlite_autoindex_friend_request_2",
+        "unique": true,
+        "fields": [
+          "sender",
+          "receiver"
+        ],
+        "origin": "u"
+      },
+      {
+        "name": "sqlite_autoindex_friend_request_1",
+        "unique": true,
+        "fields": [
+          "request_id"
+        ],
+        "origin": "pk"
+      }
+    ]
+  },
+  "group_read_state": {
+    "title": "群阅读位置",
+    "columns": [
+      [
+        0,
+        "group_id",
+        "INTEGER",
+        1,
+        null,
+        1
+      ],
+      [
+        1,
+        "username",
+        "TEXT",
+        1,
+        null,
+        2
+      ],
+      [
+        2,
+        "read_sequence",
+        "INTEGER",
+        1,
+        "0",
+        0
+      ]
+    ],
+    "foreign": [
+      [
+        0,
+        0,
+        "group_member",
+        "group_id",
+        "group_id",
+        "CASCADE",
+        "CASCADE",
+        "NONE"
+      ],
+      [
+        0,
+        1,
+        "group_member",
+        "username",
+        "username",
+        "CASCADE",
+        "CASCADE",
+        "NONE"
+      ]
+    ],
+    "indexes": [
+      {
+        "name": "sqlite_autoindex_group_read_state_1",
+        "unique": true,
+        "fields": [
+          "group_id",
+          "username"
+        ],
+        "origin": "pk"
+      }
+    ]
+  },
+  "attachment": {
+    "title": "服务器附件元数据",
+    "columns": [
+      [
+        0,
+        "attachment_id",
+        "TEXT",
+        0,
+        null,
+        1
+      ],
+      [
+        1,
+        "owner_username",
+        "TEXT",
+        1,
+        null,
+        0
+      ],
+      [
+        2,
+        "peer_username",
+        "TEXT",
+        0,
+        null,
+        0
+      ],
+      [
+        3,
+        "group_id",
+        "INTEGER",
+        0,
+        null,
+        0
+      ],
+      [
+        4,
+        "file_name",
+        "TEXT",
+        1,
+        null,
+        0
+      ],
+      [
+        5,
+        "file_size",
+        "INTEGER",
+        1,
+        null,
+        0
+      ],
+      [
+        6,
+        "file_hash",
+        "TEXT",
+        1,
+        null,
+        0
+      ],
+      [
+        7,
+        "state",
+        "TEXT",
+        1,
+        null,
+        0
+      ],
+      [
+        8,
+        "message_id",
+        "TEXT",
+        0,
+        null,
+        0
+      ]
+    ],
+    "foreign": [
+      [
+        0,
+        0,
+        "message",
+        "message_id",
+        "message_id",
+        "CASCADE",
+        "CASCADE",
+        "NONE"
+      ],
+      [
+        1,
+        0,
+        "chat_group",
+        "group_id",
+        "id",
+        "CASCADE",
+        "CASCADE",
+        "NONE"
+      ],
+      [
+        2,
+        0,
+        "user",
+        "peer_username",
+        "username",
+        "CASCADE",
+        "CASCADE",
+        "NONE"
+      ],
+      [
+        3,
+        0,
+        "user",
+        "owner_username",
+        "username",
+        "CASCADE",
+        "RESTRICT",
+        "NONE"
+      ]
+    ],
+    "indexes": [
+      {
+        "name": "sqlite_autoindex_attachment_2",
+        "unique": true,
+        "fields": [
+          "message_id"
+        ],
+        "origin": "u"
+      },
+      {
+        "name": "sqlite_autoindex_attachment_1",
+        "unique": true,
+        "fields": [
+          "attachment_id"
+        ],
+        "origin": "pk"
+      }
+    ]
+  }
+}
