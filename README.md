@@ -11,6 +11,7 @@
 - [最终交付清单与 A/B/C 分工](docs/final-delivery-checklist.md)
 - [Eclipse / Maven 启动及演示说明](docs/startup-and-demo-guide.md)
 - [合交报告框架与素材索引](docs/course-report-outline.md)
+- [A/B 已有正文、ER 图与报告装配表](docs/report/README.md)
 
 新环境先按启动说明导入/构建；源码 ZIP 不包含本机工具缓存、运行数据库或个人下载文件。当前 Maven JAR 尚非内置依赖的一键发行包。
 
