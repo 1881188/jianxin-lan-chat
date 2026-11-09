@@ -1,6 +1,8 @@
 # 见信：启动、使用与答辩演示说明
 
-适用统一分支：`codex/extended-features`。界面仍可微调，以下描述采用功能名称；截图留到定稿后补。
+适用统一分支：`codex/extended-features`。当前界面已获用户认可，以下按功能名称说明；最终截图待统一汇入。
+
+使用成品 Windows 运行包时，全部解压后双击 `start-server.cmd` 或 `start-client.cmd` 即可，完整包自带 Java 17。下面的 Eclipse/Maven 步骤供源码开发使用。运行包构建与检查见 [运行包说明](runtime-package.md)。
 
 主窗口最左侧为“我的好友、群聊、在线用户、更多”四个纸签；联系人列表位于搜索框下方。最新 UI 调整及重新构建步骤见 [C 界面细节交接](client-ui-final-polish.md)。
 

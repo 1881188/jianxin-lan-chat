@@ -20,3 +20,4 @@ data/attachments/
 .env
 .env.*
 !.env.example
+outputs/packages/

@@ -13,7 +13,7 @@
 - [合交报告框架与素材索引](docs/course-report-outline.md)
 - [A/B 已有正文、ER 图与报告装配表](docs/report/README.md)
 
-新环境先按启动说明导入/构建；源码 ZIP 不包含本机工具缓存、运行数据库或个人下载文件。当前 Maven JAR 尚非内置依赖的一键发行包。
+新环境可使用附带 Java 17 的 Windows x64 运行包，解压后双击服务器/客户端脚本，详见 [运行包与验证](docs/runtime-package.md)。开发者仍可按启动说明导入源码构建；源码 ZIP 不包含本机工具缓存、运行数据库或个人下载文件，普通 Maven JAR 与完整运行包应区分。
 
 ## A、B 获取同一套界面
 
