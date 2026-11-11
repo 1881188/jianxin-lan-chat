@@ -535,10 +535,7 @@ public final class ChatWindow extends JFrame implements ClientEventListener {
                 boolean own=m.getSender().equals(currentUser);
                 String day=MessageDates.day(m.getTimestamp());
                 if(!day.equals(previousDay)){
-                    if(previousDay!=null||browse.browsing()||!day.equals(LocalDate.now().toString())){
-                        JLabel date=label(day,12,new Color(0x776A85));date.setBorder(new EmptyBorder(px(10),px(12),px(16),px(12)));
-                        date.setAlignmentX(.5f);messages.add(date);
-                    }
+                    messages.add(MessageDates.separator(m.getTimestamp(),workspaceScale));
                     previousDay=day;previousSender=null;
                 }
                 boolean sticker=com.team.chat.client.sticker.StickerCatalog.parse(m.getContent()).isPresent();
@@ -551,7 +548,7 @@ public final class ChatWindow extends JFrame implements ClientEventListener {
                 JComponent bubble=AttachmentCards.view(m.getContent(),own,available,workspaceScale,attachments,new AttachmentTarget(MessageType.PRIVATE_CHAT,selected,0));
                 bubble.setToolTipText(MessageDates.full(m.getTimestamp())+" · "+(own?deliveryLabel(m):name(m.getSender())));
                 JPanel body=clearColumn();body.add(bubble);
-                if(!sticker){
+                {
                     JLabel time=label(DateTimeFormatter.ofPattern("HH:mm").format(Instant.ofEpochMilli(m.getTimestamp()).atZone(ZoneId.systemDefault())),12,new Color(0x91859F));
                     time.setFont(font(Font.PLAIN,px(18)));time.setBorder(new EmptyBorder(px(2),px(24),0,px(20)));
                     if(own)time.setHorizontalAlignment(SwingConstants.RIGHT);
@@ -585,14 +582,24 @@ public final class ChatWindow extends JFrame implements ClientEventListener {
     }
     public void onFileTransferUpdated(com.team.chat.client.file.FileTransferUpdate update){if(fileWindow!=null)fileWindow.update(update);}
     private void attachmentUpdated(com.team.chat.client.file.AttachmentUpdate update){
+        boolean selectedPrivate=update.target().type()==MessageType.PRIVATE_CHAT&&Objects.equals(selected,update.target().peer());
+        boolean added=false;
+        if(update.upload()&&selectedPrivate&&update.phase()==com.team.chat.client.file.AttachmentUpdate.Phase.PREPARING&&browse.browsing())returnLatest();
         if(update.reference()!=null&&update.upload()){
             if(update.target().type()==MessageType.PRIVATE_CHAT){
                 String peer=update.target().peer();var conversation=history.get(peer);
-                if(conversation==null||!conversation.containsKey(update.reference().id()))saveMessage(new PrivateMessage(update.reference().id(),currentUser,peer,update.reference().token(),update.started(),ProtocolConstants.PROTOCOL_VERSION,"PENDING"));
-            }else if(groupWindow!=null)groupWindow.attachmentUpdated(update);
+                added=conversation==null||!conversation.containsKey(update.reference().id());
+                if(added){
+                    if(selectedPrivate&&browse.browsing())returnLatest();
+                    saveMessage(new PrivateMessage(update.reference().id(),currentUser,peer,update.reference().token(),update.started(),ProtocolConstants.PROTOCOL_VERSION,"PENDING"));
+                }
+            }
         }
-        if(update.target().type()==MessageType.PRIVATE_CHAT&&Objects.equals(selected,update.target().peer()))renderMessages(false);
-        if(groupWindow!=null&&update.target().type()==MessageType.GROUP_CHAT)groupWindow.attachmentsChanged(update.target().groupId());if(historyWindow!=null)historyWindow.attachmentsChanged();
+        if(selectedPrivate)renderMessages(added);
+        if(groupWindow!=null&&update.target().type()==MessageType.GROUP_CHAT){
+            if(update.upload())groupWindow.attachmentUpdated(update);else groupWindow.attachmentsChanged(update.target().groupId());
+        }
+        if(historyWindow!=null)historyWindow.attachmentsChanged();
         tell(update.detail(),update.phase()==com.team.chat.client.file.AttachmentUpdate.Phase.FAILED);
     }
     public void onFileRequest(FileMessage message){if(fileWindow!=null)fileWindow.showFor(null);tell("收到文件邀请，请在文件传输窗口选择接受或拒绝",false);}

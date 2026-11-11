@@ -76,6 +76,7 @@ Eclipse：File → Import → Maven → Existing Maven Projects，选择含 `pom
 
 ## 交接与设计记录
 
+- [2026-11-11 日期、头像对齐、表情时间及发送端附件显示修复](docs/conversation-display-fix-20261111.md)
 - [C 最终 UI 细节、群聊未读红点与 A/B 更新步骤](docs/client-ui-final-polish.md)
 
 - [2026-11-08 B/C 改动统一整合与真实断网验收](docs/integration-20261108.md)

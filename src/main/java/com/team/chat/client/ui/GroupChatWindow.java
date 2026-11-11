@@ -433,9 +433,14 @@ final class GroupChatWindow extends JDialog implements ClientEventListener {
             empty.add(StickerAssets.mascot(0,120)); gap(empty, 24);
             empty.add(label(selected == null ? "让好想法，在群里相遇" : "从第一句话开始", 23, TEXT)); gap(empty, 14);
             empty.add(label("发送后的消息以服务器回显为准", 13, MUTED)); messages.add(empty);
-        } else for (GroupMessage message : display.stream().sorted(java.util.Comparator.comparingLong(GroupMessage::getTimestamp).thenComparing(GroupMessage::getMessageId)).toList()) {
+        } else {
+          String previousDay=null;
+          for (GroupMessage message : display.stream().sorted(java.util.Comparator.comparingLong(GroupMessage::getTimestamp).thenComparing(GroupMessage::getMessageId)).toList()) {
+            String day=MessageDates.day(message.getTimestamp());
+            if(!day.equals(previousDay)){messages.add(MessageDates.separator(message.getTimestamp(),uiScale));previousDay=day;}
             boolean own = self.equals(message.getSender());
             JPanel row = panel(new BorderLayout(), SURFACE); row.setOpaque(false); row.setBorder(new EmptyBorder(0, 0, px(34), 0));
+            row.setAlignmentX(0);
             row.putClientProperty("messageId",message.getMessageId());if(message.getMessageId().equals(browse.highlight()))row.setBorder(BorderFactory.createLineBorder(new Color(0xAE92BA),2));
             JPanel body = vertical(SURFACE); body.setOpaque(false);
             String time = DateTimeFormatter.ofPattern("HH:mm").format(Instant.ofEpochMilli(message.getTimestamp()).atZone(ZoneId.systemDefault()));
@@ -448,6 +453,7 @@ final class GroupChatWindow extends JDialog implements ClientEventListener {
             body.setPreferredSize(new Dimension(Math.max(px(230),bubble.getPreferredSize().width),body.getPreferredSize().height));
             var cluster=clear(new BorderLayout(px(20),0));var avatar=new JLabel(directory.avatar(message.getSender(),px(82),own));avatar.setVerticalAlignment(SwingConstants.TOP);directory.link(avatar,message.getSender());cluster.add(avatar,own?BorderLayout.EAST:BorderLayout.WEST);cluster.add(body);row.add(cluster,own?BorderLayout.EAST:BorderLayout.WEST);
             row.setMaximumSize(new Dimension(Integer.MAX_VALUE, row.getPreferredSize().height)); messages.add(row);
+          }
         }
         messages.add(Box.createVerticalGlue()); messages.revalidate(); messages.repaint();
         SwingUtilities.invokeLater(()->{if(jump!=null)ScrollAnchors.jump(messages,messageScroll,jump);else if(scrollToEnd)messageScroll.getVerticalScrollBar().setValue(messageScroll.getVerticalScrollBar().getMaximum());else if(!ScrollAnchors.restore(messages,messageScroll,anchor))messageScroll.getVerticalScrollBar().setValue(scroll);});
@@ -474,8 +480,13 @@ final class GroupChatWindow extends JDialog implements ClientEventListener {
         } catch (IllegalStateException full) { notice.setText(full.getMessage()); }
     }
     void attachmentUpdated(com.team.chat.client.file.AttachmentUpdate update){
-        if(released||update.reference()==null||!memberships.containsKey(update.target().groupId()))return;
-        store.receive(new GroupMessage(update.reference().id(),self,update.target().groupId(),update.reference().token(),update.started(),ProtocolConstants.PROTOCOL_VERSION),null,false,self);
+        long id=update.target().groupId();
+        if(released||!memberships.containsKey(id))return;
+        boolean current=selected!=null&&selected.id==id;
+        if(current&&update.phase()==com.team.chat.client.file.AttachmentUpdate.Phase.PREPARING&&browse.browsing())returnLatest();
+        if(update.reference()==null)return;
+        boolean added=store.receive(new GroupMessage(update.reference().id(),self,id,update.reference().token(),update.started(),ProtocolConstants.PROTOCOL_VERSION),null,false,self);
+        if(added&&current){if(browse.browsing())returnLatest();render();}else attachmentsChanged(id);
         refreshGroups();
     }
     void attachmentsChanged(long id){if(!released){if(selected!=null&&selected.id==id)render(false);if(historyWindow!=null)historyWindow.attachmentsChanged();}}
