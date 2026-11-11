@@ -40,7 +40,10 @@ public final class ChatWindow extends JFrame implements ClientEventListener {
     private final StickerComposer stickerComposer = new StickerComposer(composer);
     private final JTextField search = ReferenceControls.searchField();
     private final DefaultListModel<UserSummary> people = new DefaultListModel<>();
-    private final JList<UserSummary> userList = new JList<>(people);
+    private final JList<UserSummary> userList = new JList<>(people) {
+        // Hidden horizontal scrolling must not leave the timestamp outside the viewport.
+        @Override public boolean getScrollableTracksViewportWidth() { return true; }
+    };
     private final JLabel conversationAvatar = new JLabel();
     private double workspaceScale=1;
     private final JPanel messages = paperColumn();
@@ -648,7 +651,8 @@ public final class ChatWindow extends JFrame implements ClientEventListener {
                 }
             };row.setOpaque(false);row.setBorder(new EmptyBorder(px(10),px(12),px(5),px(15)));
             row.add(new JLabel(ReferenceSkin.avatar(portrait(u.username()),px(82),false)),BorderLayout.WEST);
-            JPanel text=clearColumn();JPanel first=clear(new BorderLayout());first.setAlignmentX(0);
+            // Reserve the right-hand timestamp first; only the name/preview may shrink.
+            JPanel text=clear(new BorderLayout(0,px(7)));JPanel first=clear(new BorderLayout(px(6),0));
             JLabel nick=label(name(u.username()),18,new Color(0xFBF5F0));nick.putClientProperty("html.disable",true);nick.setFont(new Font("SimSun",Font.BOLD,px(31)));first.add(nick);
             var records=history.get(u.username());PrivateMessage last=records==null?null:records.values().stream().max(java.util.Comparator.comparingLong(PrivateMessage::getTimestamp).thenComparing(PrivateMessage::getMessageId)).orElse(null);
             String stamp="";
@@ -658,8 +662,8 @@ public final class ChatWindow extends JFrame implements ClientEventListener {
                     date.toLocalDate().equals(LocalDate.now().minusDays(1))?"昨天":date.format(DateTimeFormatter.ofPattern("E",Locale.CHINA));
             }
             JLabel time=label(stamp,11,new Color(0xD2C7DF));time.setFont(font(Font.PLAIN,px(17)));first.add(time,BorderLayout.EAST);
-            first.setMaximumSize(new Dimension(Integer.MAX_VALUE,px(43)));first.setPreferredSize(new Dimension(px(210),px(43)));
-            text.add(first);gap(text,px(7));
+            first.setPreferredSize(new Dimension(0,px(43)));
+            text.add(first,BorderLayout.NORTH);
             PrivateMessage preview=last;
             if(last!=null&&gateway instanceof MockChatGateway mock&&mock.isSampleMessage(last.getMessageId())&&com.team.chat.client.sticker.StickerCatalog.parse(last.getContent()).isPresent()){
                 for(var message:records.values())if(com.team.chat.client.sticker.StickerCatalog.parse(message.getContent()).isEmpty())preview=message;
@@ -672,7 +676,7 @@ public final class ChatWindow extends JFrame implements ClientEventListener {
             if(!searching&&summary.length()>12)summary=summary.substring(0,12)+"…";
             row.setToolTipText("昵称："+u.nickname()+" · 账号："+u.username());
             JLabel snippet=label(summary,12,new Color(0xD8D0E2));snippet.setFont(new Font("SimSun",Font.PLAIN,px(22)));
-            snippet.setMaximumSize(new Dimension(Integer.MAX_VALUE,px(31)));text.add(snippet);
+            snippet.setVerticalAlignment(SwingConstants.TOP);text.add(snippet,BorderLayout.CENTER);
             row.add(text);int n=unread.getOrDefault(u.username(),0);
             boolean hasUnread=n>0||conversationRead.unread(u.username());
             if(hasUnread){time.setIcon(new UnreadDot(px(14)));time.setIconTextGap(px(8));time.setToolTipText("有未读消息，打开会话后清除");row.setToolTipText("有未读消息，打开会话后清除");}
