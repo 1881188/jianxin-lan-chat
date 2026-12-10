@@ -2,7 +2,7 @@
 
 见信是一款面向局域网小组交流的 Java 桌面聊天软件。用户可以发现在线伙伴、申请好友、开展私聊与群聊，在对话中发送图片表情和文件，并通过历史查询找回讨论内容。系统采用“纸城邮局”主题，将好友、消息、附件和会话状态组织在同一个桌面界面中。
 
-项目由三名同学协作完成，交付了客户端、服务端、SQLite 数据结构、测试代码及自带 Java 17 的 Windows 便携包。
+项目由三名同学共同开发，包含客户端、服务端和测试源码，使用 SQLite 保存账号与聊天数据。Windows 便携包内置 Java 17，解压后即可运行。
 
 **[下载 Windows 便携包](https://github.com/1881188/jianxin-lan-chat/releases/latest) · [快速开始](#快速开始) · [功能说明](docs/FEATURES.md) · [界面导览](docs/GALLERY.md) · [技术设计](docs/ARCHITECTURE.md)**
 

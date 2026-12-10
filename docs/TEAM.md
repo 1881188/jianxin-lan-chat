@@ -36,7 +36,7 @@
 
 三人指团队人数，双机指实际联调设备数量。同机多客户端测试用于检查角色间完整业务流程。[测试结果](TESTING.md)
 
-## 分支与交付版本
+## 分支与版本对应
 
 `codex/extended-features` 固定保留团队最终提交 `0e4243cf845b156315d8469b06055e9bc524cbe3` 及其可追溯历史。个人仓库的 `main` 在该提交基础上整理文档，应用代码与交付版本一致。
 
@@ -53,7 +53,5 @@ Windows 便携包构建于 `bb1f59bd437dd86ef268eb8852f45d974ff20da4`。[两次�
 历史 PR https://github.com/YDZ-R/java-chat-system/pull/8
 文件 PR https://github.com/YDZ-R/java-chat-system/pull/9
 ```
-
-原 PR 的讨论页面继续保存在团队仓库中。
 
 </details>
