@@ -47,6 +47,8 @@
 mvn --batch-mode --no-transfer-progress clean verify
 ```
 
+2026 年 12 月 10 日，在 Windows x64、Eclipse Temurin 17.0.20.1+1 和 Maven 3.9.9 环境执行上述命令，547 项测试全部通过，失败、错误和跳过均为 0。统计来自 JUnit XML 结果，覆盖本次发布代码的完整测试套件。
+
 测试位于 [src/test/java](../src/test/java)，[GitHub 工作流](../.github/workflows/build.yml) 使用 Java 17 执行 Maven 验证。
 
 | 范围 | 代表测试 |
