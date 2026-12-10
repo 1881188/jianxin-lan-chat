@@ -1,108 +1,143 @@
-# 见信 · 纸城邮局
+# 见信 · 局域网聊天系统
 
-基于 JDK 17、Maven、Swing、TCP / UDP 和 SQLite JDBC 的局域网聊天项目。
+见信是一款面向局域网小组交流的 Java 桌面聊天软件。用户可以发现在线伙伴、申请好友、开展私聊与群聊，在对话中发送图片表情和文件，并通过历史查询找回讨论内容。系统采用“纸城邮局”主题，将好友、消息、附件和会话状态组织在同一个桌面界面中。
 
-**当前统一联调版本：[codex/extended-features](https://github.com/YDZ-R/java-chat-system/tree/codex/extended-features)。** 包含注册登录、在线用户、好友私聊、动态群聊、历史/日历、图片表情、服务器附件、离线补收与自动重连，采用纸城邮局界面。代码基线 `b195ab5`；2026-11-08 两台电脑断网恢复现场确认通过，记录见 [统一整合与验收](docs/integration-20261108.md)。当前成果尚未合并到默认分支。
+项目由三名同学协作完成，交付了客户端、服务端、SQLite 数据结构、测试代码及自带 Java 17 的 Windows 便携包。
 
-## 当前收尾安排
+**[下载 Windows 便携包](https://github.com/1881188/jianxin-lan-chat/releases/latest) · [快速开始](#快速开始) · [功能说明](docs/FEATURES.md) · [界面导览](docs/GALLERY.md) · [技术设计](docs/ARCHITECTURE.md)**
 
-功能主体已完成，三人合交一份课程报告。现在并行整理架构/数据库/测试章节与 UI 收尾，界面定稿后统一截图、打正式运行包及准备 PPT/答辩。无需重复已经通过的全套手工测试；界面流程变化只补相关检查。
+![见信私聊窗口，离线通知与回复显示在同一会话中](docs/assets/private-chat.jpg)
 
-- [最终交付清单与 A/B/C 分工](docs/final-delivery-checklist.md)
-- [Eclipse / Maven 启动及演示说明](docs/startup-and-demo-guide.md)
-- [合交报告框架与素材索引](docs/course-report-outline.md)
-- [A/B 已有正文、ER 图与报告装配表](docs/report/README.md)
+## 主要功能
 
-新环境可使用附带 Java 17 的 Windows x64 运行包，解压后双击服务器/客户端脚本，详见 [运行包与验证](docs/runtime-package.md)。开发者仍可按启动说明导入源码构建；源码 ZIP 不包含本机工具缓存、运行数据库或个人下载文件，普通 Maven JAR 与完整运行包应区分。
+| 功能 | 已完成的内容 |
+|---|---|
+| 服务端连接 | UDP 自动发现，手动输入 IPv4 地址和端口连接 |
+| 注册与登录 | 创建账号、设置昵称、密码登录，重复账号和异常登录反馈 |
+| 好友申请 | 按账号或昵称搜索、发现在线用户、申请好友、查看及处理申请 |
+| 用户资料 | 查看头像、昵称和账号，保存、修改及清空个人备注 |
+| 私聊 | 好友间一对一文字交流、日期和时间显示、发送状态反馈 |
+| 群聊 | 创建群组、按群号加入、群内交流、查看成员、退出及群主解散 |
+| 图片表情 | 私聊与群聊发送内置图片表情，在会话和历史中展示 |
+| 文件附件 | 私聊与群聊上传文件，接收方按需下载，校验大小与 SHA-256 |
+| 历史消息 | 加载更早消息，按关键词、日期及类型检索，定位到原消息 |
+| 离线消息 | 服务端保存待接收消息，用户登录后自动补收并返回接收确认 |
+| 会话状态 | 未读提示、个人已读进度、切换会话保留未发送草稿 |
+| 连接恢复 | 心跳检测、自动重试、恢复登录状态及断线期间消息补收 |
 
-## A、B 获取同一套界面
+## 界面与使用效果
 
-1. 打开上面的分支页面，确认分支为 `codex/extended-features`，再下载 ZIP；已有开发项目时解压到新文件夹。
-2. 用 JDK 17 将含 `pom.xml` 的目录作为 Maven 项目导入 Eclipse 或 IDEA。完整保留 `src/main/resources`，界面插图和表情均已随源码提供。
-3. 运行 `com.team.chat.client.ClientMain`，Program arguments 填 `--real`。
-4. 连接 A 的服务器当前 WLAN IPv4 / TCP 5050，或使用自动发现；两台客户端登录不同账号。
+<table>
+<tr><td width="50%"><img src="docs/assets/login.jpg" alt="连接与登录窗口"><br>连接服务端与登录</td><td width="50%"><img src="docs/assets/group-chat.jpg" alt="群聊窗口"><br>群内通知与交流</td></tr>
+<tr><td><img src="docs/assets/attachment.jpg" alt="附件下载结果"><br>附件下载与完整性校验</td><td><img src="docs/assets/history.jpg" alt="历史记录查询"><br>关键词检索与消息定位</td></tr>
+</table>
 
-真实连接与演示模式共用界面；真实联系人、昵称和消息由服务器提供。所有端使用统一版本。具体启动操作见 [启动说明](docs/startup-and-demo-guide.md)，C 的界面更新记录见 [新版导航交接](docs/client-postal-navigation.md)。
+[好友申请、个人资料、表情和恢复界面](docs/GALLERY.md) · [约 25 秒截图导览](docs/assets/screenshot-tour.gif)
 
-## 构建和启动
+## 快速开始
 
-统一 JDK 17、Maven 3.9.x、UTF-8。JUnit、SQLite JDBC 版本固定在 `pom.xml`。
+### Windows 便携包
+
+1. 从 [Releases](https://github.com/1881188/jianxin-lan-chat/releases/latest) 下载 ZIP，并完整解压。
+2. 服务器电脑双击 `start-server.cmd`，保持窗口运行。
+3. 双击 `start-client.cmd`。本机使用 `127.0.0.1` 和端口 `5050`，其他电脑填写服务器的局域网 IPv4 地址，或点击「自动发现」。
+4. 填写账号和密码，点击「创建账号」并设置昵称，然后登录。
+5. 再启动一个客户端，使用另一个账号登录。申请并同意好友后即可私聊，也可以创建群组让其他人按群号加入。
+
+便携包内置 Java 17。`start-demo.cmd` 提供无需连接服务端的界面预览；真实聊天使用 `start-client.cmd`。
+
+### 从源码启动
+
+准备 JDK 17、Maven 3.9.x，在 PowerShell 中执行以下命令。
 
 ```powershell
-java -version
-mvn -version
-mvn verify
+git clone https://github.com/1881188/jianxin-lan-chat.git
+cd jianxin-lan-chat
+mvn --batch-mode --no-transfer-progress clean verify
 ```
 
-正式服务器由 A 启动：
+在项目根目录打开两个终端，依次启动服务端和真实客户端。
 
 ```powershell
+# 终端一
 mvn "-Dexec.mainClass=com.team.chat.server.ServerMain" exec:java
-```
 
-客户端：
-
-```powershell
+# 终端二
 mvn "-Dexec.mainClass=com.team.chat.client.ClientMain" "-Dexec.args=--real" exec:java
 ```
 
-不传 `--real` 可进入本地演示模式，无需服务器。Windows 已配置 JDK / Maven 时也可运行 `scripts/start-client.ps1`，附加 `-Real` 启动真实模式。
+[完整运行说明、局域网配置与打包方法](docs/RUNNING.md)
 
-Eclipse：File → Import → Maven → Existing Maven Projects，选择含 `pom.xml` 的目录；项目和 Run Configurations 都选择 JDK 17。更新已有项目后按 F5，再执行 Project → Clean，只选择聊天项目；A 的旧 Eclipse 注意 [JDK 17 兼容设置](docs/eclipse-jdk17-troubleshooting.md)，Maven Update Project 可能恢复不匹配的选项。启动入口仍在 `src/main/java/com/team/chat/client/ClientMain.java`。
+## 技术栈与架构
 
-服务器默认监听 TCP 5050、UDP 5051；从项目根目录读取 `sql/init.sql` 并使用 `data/chat.db`。客户端不直接访问 SQLite。其他电脑填写 A 当前的 WLAN IPv4，不要填写自己的 `127.0.0.1`。已有数据库和接收文件保留在本地，不提交到 Git。
+| 方面 | 使用技术 |
+|---|---|
+| 开发与构建 | Java 17、Maven |
+| 桌面界面 | Swing、自定义组件绘制、Swing 事件线程 |
+| 网络通信 | TCP Socket、Java 对象流、UDP 服务发现 |
+| 并发处理 | 线程池、后台任务、并发会话映射 |
+| 数据保存 | SQLite、JDBC、事务、外键与唯一约束 |
+| 测试 | JUnit 5、真实 Socket 集成测试、桌面操作及数据库核对 |
 
-## 本次交付与联调
+```mermaid
+flowchart LR
+    C[Swing 客户端] -->|TCP 请求| N[连接与会话、消息路由]
+    U[UDP 服务发现] --> N
+    N --> S[用户、好友、群组和消息业务]
+    S --> R[Repository 数据访问]
+    R --> D[(SQLite)]
+    S --> F[附件文件目录]
+    N -->|在线推送、离线补收| P[接收方客户端]
+    P -->|接收确认 ACK| N
+```
 
-- C：登录、私聊、群聊、历史和文件窗口的邮局主题；狐狸邮票头像、纸片消息、图片表情、联系人搜索、会话草稿及缩放布局。
-- A：沿用正式整合服务器，组织多机连接、消息与断线恢复验收。
-- B：复核原有消息、附件元数据及投递行的事务和约束，并整合数据库课程材料；新附件表与旧 file_record 状态须分别说明。
+客户端负责交互与会话展示，服务端集中处理用户身份、好友和群成员权限、消息分发及数据保存。消息正文与各接收者的记录在同一事务中写入，客户端接纳消息后返回确认，服务端更新对应状态。附件内容保存为文件，文件信息与会话消息关联。
 
-“我的好友”“群聊”“在线用户”“更多”是主窗口最左侧的四个独立纸签，群聊入口保留未读圆点；联系人列表紧接搜索框下方，私聊标题区只放当前会话的操作。左侧列表仅显示已同意申请的好友，离线好友保留；搜索框按账号、昵称或我的备注查询已注册用户，包含离线用户。同名结果可核对账号。非好友结果打开资料、发出申请，接收者可在“我的好友 → 新的朋友”处理，双方无需同时在线；同意后才能发送新私聊及私人附件。旧联系人和历史不自动转为好友，不清空原数据。独立“在线用户”入口自动更新当前在线伙伴，点击可查看资料、申请好友，保留老师要求的在线列表。
+[模块与类设计](docs/ARCHITECTURE.md) · [数据库关系](docs/DATABASE.md)
 
-私聊标题/头像、群消息头像/名字、群成员列表都可打开个人资料，查看昵称、账号及设置仅自己可见的备注；显示顺序为备注、昵称、账号。群成员显示头像，群列表提供最新发送者及消息摘要。主聊天顶部“加载更早消息”直接向前翻页，阅读位置保持；当前会话“查找记录”支持日期、关键词、文字/文件/表情筛选，点击结果定位并高亮原消息。浏览旧记录不会误清新消息未读。左下“更多”只放我的资料、帮助和退出等全局操作。详见 [好友与聊天记录入口整合](docs/friends-and-conversation-navigation.md)。
+## 实现要点
 
-服务器与所有客户端必须使用同一整合版本并重启，避免旧的序列化 DTO/编译输出混用。群聊可创建、列出、按群号加入、查看成员、退出及由群主解散；解散会删除群历史。头像沿用默认素材，未增加自定义上传。表情使用版本化文本标记，经原有私聊/群聊消息保存。
+- **离线消息与群分发**　每条消息具有唯一编号，群消息保存一份正文，并为各接收者分别建立记录。上线补收、实时接收和历史查询按消息编号合并。
+- **会话附件**　文件上传完成并校验后发布到会话，接收者可以稍后下载。单文件上限 10 MiB，上传和下载核对长度及 SHA-256。
+- **历史检索**　按会话范围查询记录，组合关键词、日期和消息类型筛选，并从结果定位回原消息。
+- **连接恢复**　心跳发现连接状态变化，客户端按 1、2、4、8、15 秒的间隔重试，通过短期凭证恢复身份，再同步待接收消息。
+- **面向对象组织**　消息类继承共同模型，泛型处理器接口分派不同消息，仓储接口连接数据库实现，界面通过客户端网关接收异步事件。
 
-私聊/群聊新消息会保存逐人投递记录，离线接收者登录后自动补收；接收模型成功接纳才确认。私聊“服务器已保存”和“接收端已确认”含义不同，均不代表已读；群回显不代表全员送达。升级沿用原数据库自动增量建表，旧历史不批量补发。私聊回形针及群聊“发送附件”将文件先保存到服务器，对方可上线后在聊天或历史附件卡片中点击下载，无需同时在线接受；单个 10 MiB，群成员分别下载，SHA-256 校验并保存后才显示下载完成。附件详情见 [服务器附件](docs/stored-attachments.md)。不自动续传。
+## 测试与交付
 
-已通过的私聊、群聊、表情历史和文件增量验收见 [新版界面验收记录](docs/postal-ui-integration.md)，无需因 UI 更新全量重做。心跳空闲与失联恢复已验收；动态群管理的一次增量验收也已通过，见 [三端整合](docs/client-group-integration.md)。其他未确认的边界场景见 [需求核对与收尾分工](docs/requirements-audit.md)。文件进度 100% 不等于服务端确认完成。
+项目完成了双机局域网连接、私聊和断网恢复测试，并在同机多客户端环境下验证注册、好友申请、备注、群组操作、离线补收、历史定位和附件下载。
 
-## 心跳与连接恢复
+综合场景跟踪一条讨论通知从发送、保存到接收确认的数据变化，并核对下载文件、群通知与数据库记录。便携包通过独立解压、文件摘要、真实 TCP 注册登录及窗口构造检查。
 
-真实客户端连接后每 15 秒通过原 TCP 对象流发送 HEARTBEAT；服务器每 5 秒检查连接，连续 60 秒未收到有效消息则关闭并清理在线身份。普通聊天和文件等有效请求也刷新活动时间。客户端连续 60 秒收不到有效服务器消息，会在下一次心跳检查时显示断线提示；成功登录后异常断线会按 1、2、4、8、15 秒间隔自动重试同一服务器，用内存中的短期令牌恢复认证，并刷新好友、群列表和离线消息。保留窗口与未发送草稿，不自动重发正文或文件；更多菜单可停止重连。主动退出不重试，服务器重启或令牌失效需要重新输入密码，客户端不缓存密码。三人须统一更新。
+[测试场景与结果](docs/TESTING.md) · [GitHub 自动构建](https://github.com/1881188/jianxin-lan-chat/actions)
 
-规则与最新现场结果见 [自动重连说明](docs/automatic-reconnect.md)，早期心跳接线见 [心跳整合说明](docs/heartbeat-integration.md)。
+## 项目结构
 
-## 交接与设计记录
+```text
+src/main/java/com/team/chat/
+  client/       Swing 界面、网络网关、会话和附件交互
+  common/       公共消息模型、协议常量和异常
+  server/       服务端组装、网络会话、消息处理器
+  service/      用户、群组、历史和文件业务
+  repository/   数据访问接口及 JDBC、内存实现
+  database/     数据库连接和初始化
+src/main/resources/  主题图片、头像与表情资源
+src/test/java/       单元与集成测试
+sql/init.sql         SQLite 初始化结构
+scripts/             启动、构建及运行包验证
+docs/                功能、架构、数据库、测试和协作说明
+```
 
-- [2026-11-11 日期、头像对齐、表情时间及发送端附件显示修复](docs/conversation-display-fix-20261111.md)
-- [C 最终 UI 细节、群聊未读红点与 A/B 更新步骤](docs/client-ui-final-polish.md)
+## 团队与来源
 
-- [2026-11-08 B/C 改动统一整合与真实断网验收](docs/integration-20261108.md)
-- [B 恢复持久化复核、ACK/阅读只读核对](docs/member-b-recovery-20261108.md)
-- [自动重连、恢复认证与增量验收](docs/automatic-reconnect.md)
-- [历史日历筛选与按钮反馈](docs/history-calendar-and-buttons.md)
-- [好友、个人资料与聊天记录入口整合](docs/friends-and-conversation-navigation.md)
-- [离线投递精确契约与 B/C 开工交接](docs/offline-delivery-contract.md)
-- [离线投递正式接线与增量验收](docs/offline-delivery-integration.md)
-- [离线昵称与登录后最近会话恢复](docs/contact-conversations.md)
-- [离线投递 C 客户端审查与 A/C 协议整合](docs/client-offline-integration.md)
-- [动态群管理三端整合与最短验收](docs/client-group-integration.md)
-- [动态群管理正式接线与并发规则](docs/dynamic-group-integration.md)
-- [需求核对与收尾分工](docs/requirements-audit.md)
-- [B 收尾整合与数据库核对](docs/member-b-final-integration.md)
-- [数据库 ER、字段约束和 B 实现说明](docs/database-design.md)
-- [心跳整合说明](docs/heartbeat-integration.md)
-- [新版界面验收记录](docs/postal-ui-integration.md)
-- [C 客户端界面联调说明](docs/client-ui-handoff.md)
-- [当前界面实现与验证记录](docs/client-reference-skin.md)
-- [文件传输正式整合与多机验收](docs/file-transfer-integration.md)
-- [文件传输契约](docs/file-transfer-contract.md)
-- [历史查询整合](docs/history-integration.md)
-- [群聊整合](docs/group-chat-integration.md)
-- [阶段 1 多机验收](docs/stage1-acceptance.md)
-- [客户端接口](docs/client-contracts.md)
-- [公共协议](docs/protocol-v1.md)
+见信由三名同学共同完成，通过功能分支开发并逐步整合。成员 A 为本仓库维护者，参与服务端运行、双机联调、界面问题复核、数据库查询结果核对和材料整合；成员 B 参与数据库与业务并执行综合测试，成员 C 参与 Swing 客户端与界面交互。开发和文档整理使用过 AI 辅助。
 
-阶段文档保留当时的实现与验收状态；当前统一版本以本页为准，C 原分支保留界面交接基线。本次提交在联调分支中，尚未合并到 `develop/main`。
+`codex/extended-features` 保留团队最终代码及此前历史，`main` 在此基础上整理项目说明。原有提交的作者、时间和合并关系保持一致。
+
+[团队分工、阶段成果与协作来源](docs/TEAM.md) · [原始最终分支](https://github.com/1881188/jianxin-lan-chat/tree/codex/extended-features)
+
+## 使用范围与许可
+
+系统面向可信局域网，采用单服务端部署。当前通信未启用 TLS，附件传输暂不支持断点续传。服务端重启或恢复凭证失效后，用户通过密码重新登录。
+
+项目尚未指定统一开源许可证。[团队代码、依赖及界面素材说明](docs/RIGHTS.md)
