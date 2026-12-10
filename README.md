@@ -32,7 +32,7 @@
 <tr><td><img src="docs/assets/attachment.jpg" alt="附件下载结果"><br>附件下载与完整性校验</td><td><img src="docs/assets/history.jpg" alt="历史记录查询"><br>关键词检索与消息定位</td></tr>
 </table>
 
-[好友申请、个人资料、表情和恢复界面](docs/GALLERY.md) · [约 25 秒截图导览](docs/assets/screenshot-tour.gif)
+[查看更多功能截图](docs/GALLERY.md)
 
 ## 快速开始
 
